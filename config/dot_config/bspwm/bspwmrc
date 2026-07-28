@@ -42,6 +42,12 @@ bspc config gapless_monocle       true
 
 # Polybar reserves its own space via EWMH struts, so no manual padding.
 
+# --- Idle auto-lock: arm the X screensaver so xss-lock (started in
+#     launch.sh) fires the locker after 5 min idle. Any input resets
+#     the timer. Bump/lower these two numbers (seconds) to taste. ---
+xset s 300 300
+xset +dpms
+
 # --- Window rules (floating apps, per-app desktops) ---
 bspc config external_rules_command "$XDG_CONFIG_HOME/bspwm/bspwm-rules"
 

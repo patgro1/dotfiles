@@ -7,7 +7,9 @@ STATE="${XDG_RUNTIME_DIR:-/tmp}/caffeine.on"
 
 if [ "$1" = "toggle" ]; then
     if [ -f "$STATE" ]; then
-        xset s on +dpms
+        # restore the same 5-min idle timeout set in bspwmrc (plain
+        # "xset s on" would revert to the X default, not ours)
+        xset s 300 300 +dpms
         rm -f "$STATE"
     else
         xset s off -dpms
