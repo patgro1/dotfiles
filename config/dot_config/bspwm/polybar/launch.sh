@@ -1,14 +1,17 @@
 #!/bin/bash
-# Start polybar on all monitors
-killall polybar
-while pgrep -u $UID -x polybar >/dev/null; do sleep 1; done
- 
-if type "xrandr"; then
-    for m in $(polybar -m | cut -d":" -f1); do
-        MONITOR=$m polybar -c $XDG_CONFIG_HOME/bspwm/polybar/config.ini --reload top &
+# Launch one polybar per connected monitor. Because each bar sets
+# monitor=${MONITOR}, the internal/bspwm module shows only THAT
+# monitor's desktops — matching the per-monitor-independent layout.
+
+killall -q polybar
+while pgrep -u "$UID" -x polybar >/dev/null; do sleep 1; done
+
+CFG="$XDG_CONFIG_HOME/bspwm/polybar/config.ini"
+
+if type xrandr >/dev/null 2>&1; then
+    for m in $(polybar --list-monitors | cut -d":" -f1); do
+        MONITOR=$m polybar --reload top -c "$CFG" &
     done
 else
-    polybar --reload top &
+    polybar --reload top -c "$CFG" &
 fi
-
-

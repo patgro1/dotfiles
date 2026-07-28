@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=bspwm
+Comment=Binary space partitioning window manager
+TryExec=bspwm
+Exec=bspwm
+Type=Application
+Keywords=Window manager

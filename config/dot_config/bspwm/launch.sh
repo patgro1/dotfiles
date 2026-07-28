@@ -1,17 +1,23 @@
 #!/bin/bash
-# Kill all process that needs to be killed and restart then
-#
+# Autostart daemons for bspwm. run() only starts a process if it isn't
+# already running, so re-running bspwmrc (super+alt+r) won't duplicate.
 
 function run() {
-    pgrep $1 >> /dev/null || $1 &
+    pgrep -x "$(basename "$1")" >/dev/null || "$@" &
 }
 
-run sxhkd
-killall picom
-picom -b
+# Compositor (Awesome autostarted picom)
+killall picom 2>/dev/null
+picom -b --config "$XDG_CONFIG_HOME/bspwm/picom.conf" &
+
+# Notification daemon — replaces Awesome's built-in naughty; the
+# volume/brightness OSD popups (sxhkdrc) render through this.
 run dunst
+
+# Idle/sleep screen locker using your existing lock.sh
+pgrep -x xss-lock >/dev/null || xss-lock -- "$HOME/.local/scripts/lock.sh" &
+
+# Tray applets
 run nm-applet
 run blueman-applet
 run flameshot
-
-pgrep mons >> /dev/null || mons -ax $XDG_CONFIG_HOME/bspwm/dock.sh
