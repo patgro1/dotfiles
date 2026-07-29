@@ -1,18 +1,21 @@
 #!/bin/sh
 # Caffeine toggle — same behaviour as the Awesome caffeine widget.
-# "on" disables the X screensaver + DPMS so xss-lock's idle auto-lock
-# never fires (manual ctrl+alt+l still works). State in a flag file.
+# "on" = stay awake: pause xautolock's idle auto-lock (see launch.sh)
+# and stop DPMS blanking. Manual ctrl+alt+l still works either way.
+# State in a flag file.
 
 STATE="${XDG_RUNTIME_DIR:-/tmp}/caffeine.on"
 
 if [ "$1" = "toggle" ]; then
     if [ -f "$STATE" ]; then
-        # restore the same 5-min idle timeout set in bspwmrc (plain
-        # "xset s on" would revert to the X default, not ours)
-        xset s 300 300 +dpms
+        # back to normal: resume idle-lock + screen power management
+        command -v xautolock >/dev/null && xautolock -enable
+        xset +dpms
         rm -f "$STATE"
     else
-        xset s off -dpms
+        # stay awake: pause idle-lock + prevent screen blanking
+        command -v xautolock >/dev/null && xautolock -disable
+        xset -dpms
         touch "$STATE"
     fi
 fi

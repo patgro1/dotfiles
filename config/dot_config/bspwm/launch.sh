@@ -14,8 +14,14 @@ picom -b --config "$XDG_CONFIG_HOME/bspwm/picom.conf" &
 # volume/brightness OSD popups (sxhkdrc) render through this.
 run dunst
 
-# Idle/sleep screen locker using your existing lock.sh
+# Lock on suspend/sleep (logind) via xss-lock. Its idle trigger is
+# neutralised by "xset s off" in bspwmrc — that path froze the lock.
 pgrep -x xss-lock >/dev/null || xss-lock -- "$HOME/.local/scripts/lock.sh" &
+
+# Idle auto-lock via xautolock: runs lock.sh directly like the manual
+# Ctrl+Alt+L bind, so no screensaver-activation freeze. -time is MINUTES.
+pgrep -x xautolock >/dev/null || xautolock -time 5 -detectsleep \
+    -locker "$HOME/.local/scripts/lock.sh" &
 
 # Tray applets
 run nm-applet
