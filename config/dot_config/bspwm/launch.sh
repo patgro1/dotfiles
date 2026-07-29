@@ -23,6 +23,11 @@ pgrep -x xss-lock >/dev/null || xss-lock -- "$HOME/.local/scripts/lock.sh" &
 pgrep -x xautolock >/dev/null || xautolock -time 5 -detectsleep \
     -locker "$HOME/.local/scripts/lock.sh" &
 
+# Clipboard manager — persists clipboard contents after the source app
+# closes (so flameshot "copy to clipboard" and normal copy/paste work)
+# and keeps a clipboard history. Runs a tray icon too.
+run copyq
+
 # Tray applets
 run nm-applet
 run blueman-applet
