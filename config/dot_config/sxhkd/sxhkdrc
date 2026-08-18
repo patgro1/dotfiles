@@ -107,21 +107,26 @@ super + grave
 	bspc desktop -f last
 
 # --- desktops: 10 INDEPENDENT PER MONITOR ---------------------------
-# "^N" = the Nth desktop of the FOCUSED monitor, so switching on one
-# monitor never touches the other (this is the Awesome per-screen-tag
+# "focused:^N" = the Nth desktop of the FOCUSED monitor, so switching on
+# one monitor never touches the other (this is the Awesome per-screen-tag
 # behaviour you wanted).
+#
+# The "focused:" prefix is NOT optional. A bare "^N" resolves globally
+# across every monitor in bspwm's monitor order, so with more than one
+# monitor attached every super+N landed on the first monitor (eDP) and
+# pointer_follows_monitor then warped the cursor there too.
 
 # focus desktop N on the current monitor  (super+1..9,0)
 super + {1-9,0}
-	bspc desktop -f '^{1-9,10}'
+	bspc desktop -f 'focused:^{1-9,10}'
 
 # send window to desktop N on the current monitor  (super+shift+1..9,0)
 super + shift + {1-9,0}
-	bspc node -d '^{1-9,10}'
+	bspc node -d 'focused:^{1-9,10}'
 
 # send window to desktop N and follow it  (super+ctrl+1..9,0)
 super + ctrl + {1-9,0}
-	bspc node -d '^{1-9,10}' --follow
+	bspc node -d 'focused:^{1-9,10}' --follow
 
 # prev/next desktop on this monitor  (Awesome: bracket keys)
 super + bracket{left,right}
