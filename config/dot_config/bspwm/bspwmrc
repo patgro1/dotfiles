@@ -16,6 +16,11 @@ setxkbmap -option caps:swapescape &
 
 # --- Keybindings first, so we can always drive the WM even if the
 #     rest of autostart misbehaves ---
+#
+# sxhkd runs every command through $SHELL, and our login shell is fish —
+# which cannot parse POSIX-isms like "d=west; ..." and silently drops the
+# binding. Pin sxhkd to /bin/sh so sxhkdrc commands stay plain POSIX.
+export SXHKD_SHELL=/bin/sh
 pgrep -x sxhkd >/dev/null || sxhkd &
 
 # --- Per-monitor independent desktops: give every connected monitor

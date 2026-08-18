@@ -81,12 +81,25 @@ super + a
 # --- focus / movement  ----------------------------------------------
 
 # focus window by direction  (Awesome: super+hjkl)
+#
+# "node -f DIR" only lands on a WINDOW, so it does nothing when the
+# neighbouring monitor's focused desktop is empty -- which made this feel
+# asymmetric (super+l crossed monitors, super+h did not, purely because one
+# side happened to have a window). Falling back to "monitor -f DIR" makes the
+# direction keys cross monitors whether or not a window is waiting there.
 super + {h,j,k,l}
-	bspc node -f {west,south,north,east}
+	bspc node -f {west,south,north,east} || bspc monitor -f {west,south,north,east}
 
 # move/swap window by direction  (Awesome: super+shift+hjkl)
+#
+# "node -s DIR" swaps with the window in that direction, so it exits 1 and
+# does nothing when the neighbouring monitor's focused desktop is empty --
+# which made "move right" dead from the centre screen to the empty right one.
+# Falling back to "node -m DIR" sends the window across regardless. Note the
+# fallback lands it on the target monitor's FOCUSED desktop, not the same
+# desktop number.
 super + shift + {h,j,k,l}
-	bspc node -s {west,south,north,east} --follow
+	bspc node -s {west,south,north,east} --follow || bspc node -m {west,south,north,east} --follow
 
 # focus monitor by direction  (Awesome: super+ctrl+hjkl focus screen)
 super + ctrl + {h,j,k,l}
