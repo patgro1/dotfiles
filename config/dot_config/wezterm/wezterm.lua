@@ -62,6 +62,9 @@ config.font = wezterm.font_with_fallback({
     { family = 'Noto Sans Telugu' }
 })
 config.font_size = 10
+-- Keep the window size fixed when zooming the font (ctrl+shift+=/-); by default
+-- wezterm resizes the window to preserve rows x cols, which fights the tiler.
+config.adjust_window_size_when_changing_font_size = false
 config.window_frame = {
     font = wezterm.font { family = "FiraCode Nerd Font" },
     font_size = 10
