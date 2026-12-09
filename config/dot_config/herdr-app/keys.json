@@ -60,6 +60,9 @@
     "f2": "tab.rename",
     "shift-f2": "space.rename"
   },
+  "mod:session-restore": {
+    "enter": "session-restore.resume"
+  },
   "terminal": {
     "ctrl-backspace": "send:\u0017",
     "ctrl-left": "send:\u001bb",
