@@ -1,9 +1,9 @@
 {
     "layer": "top",
     "height": 1,
-    "modules-left": ["sway/window", "custom/spotify"],
-    "modules-center": ["sway/mode", "sway/workspaces"],
-    "modules-right": ["tray", "temperature", "cpu", "memory", "battery", "pulseaudio", "custom/vpn", "custom/network", "clock", "idle_inhibitor", "custom/screenshot", "custom/power_menu"],
+    "modules-left": ["hyprland/window", "custom/spotify"],
+    "modules-center": ["hyprland/workspaces"],
+    "modules-right": ["tray", "temperature", "cpu", "memory", "custom/governor", "battery", "pulseaudio", "custom/vpn", "custom/network", "clock", "idle_inhibitor", "custom/screenshot", "custom/power_menu"],
 
     "sway/window": {
         "all-outputs": false
@@ -42,6 +42,16 @@
         "tooltip": true,
         "interval": 5,
         "signal": 9
+    },
+    "custom/governor": {
+        "format": {},
+        "exec": "~/.local/scripts/waybar_modules/power-profile.sh",
+        "return-type": "json",
+        "tooltip": true,
+        "interval": 5,
+        "on-click": "~/.local/scripts/waybar_modules/power-profile.sh toggle",
+        "signal": 10,
+        "max-length": 10
     },
     "custom/vpn": {
         "format": {},

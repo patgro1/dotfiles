@@ -75,6 +75,7 @@ window#waybar {
 #workspaces,
 #custom-network,
 #custom-vpn,
+#custom-governor,
 #pulseaudio,
 #battery,
 #clock,
@@ -94,6 +95,7 @@ window#waybar {
 
 #custom-network,
 #custom-vpn,
+#custom-governor,
 #pulseaudio,
 #battery,
 #clock,
@@ -235,6 +237,16 @@ window#waybar.empty {
 #temperature {
     color: @green;
     border: 2px solid @green;
+}
+
+#custom-governor.performance {
+    color: @orange;
+    border: 2px solid @orange;
+}
+
+#custom-governor.normal {
+    color: @teal;
+    border: 2px solid @teal;
 }
 
 #temperature.critical {
