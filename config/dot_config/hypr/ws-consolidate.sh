@@ -31,6 +31,9 @@ case "$monitors" in ''|*[!0-9]*) exit 0 ;; esac
 
 maxgroup=$(( monitors - 1 ))
 
+. "$(dirname "$0")/hypr-compat.sh"
+if hypr_is_lua; then lua=1; else lua=0; fi
+
 # Snapshot clients once rather than re-querying per workspace.
 clients=$(hyprctl -j clients 2>/dev/null) || exit 0
 
@@ -52,7 +55,11 @@ for ws in $(hyprctl -j workspaces 2>/dev/null | jq -r '.[].id' 2>/dev/null); do
   for addr in $(printf '%s' "$clients" \
                 | jq -r --argjson w "$ws" '.[] | select(.workspace.id == $w) | .address' 2>/dev/null); do
     [ -n "$addr" ] || continue
-    batch="${batch}dispatch movetoworkspacesilent ${target},address:${addr};"
+    if [ "$lua" = 1 ]; then
+      batch="${batch}dispatch hl.dsp.window.move({ workspace = ${target}, follow = false, window = \"address:${addr}\" });"
+    else
+      batch="${batch}dispatch movetoworkspacesilent ${target},address:${addr};"
+    fi
   done
 done
 

@@ -25,6 +25,8 @@
 
 set -eu
 
+. "$(dirname "$0")/hypr-compat.sh"
+
 action=${1:-}
 index=${2:-}
 
@@ -65,12 +67,14 @@ if [ -n "$monitor" ]; then
   current=$(hyprctl -j workspaces 2>/dev/null \
             | jq -r --argjson t "$target" '.[] | select(.id == $t) | .monitor' 2>/dev/null)
   if [ -n "$current" ] && [ "$current" != "$monitor" ]; then
-    hyprctl dispatch moveworkspacetomonitor "$target $monitor" >/dev/null 2>&1 || true
+    hypr_dispatch "hl.dsp.workspace.move({ workspace = $target, monitor = \"$monitor\" })" \
+                  "moveworkspacetomonitor $target $monitor" >/dev/null 2>&1 || true
   fi
 fi
 
 case "$action" in
-  switch)   hyprctl dispatch workspace "$target" ;;
-  move)     hyprctl dispatch movetoworkspace "$target" ;;
-  moveonly) hyprctl dispatch movetoworkspacesilent "$target" ;;
+  switch)   hypr_dispatch "hl.dsp.focus({ workspace = $target })" "workspace $target" ;;
+  move)     hypr_dispatch "hl.dsp.window.move({ workspace = $target })" "movetoworkspace $target" ;;
+  moveonly) hypr_dispatch "hl.dsp.window.move({ workspace = $target, follow = false })" \
+                          "movetoworkspacesilent $target" ;;
 esac
