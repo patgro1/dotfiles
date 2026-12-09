@@ -12,6 +12,15 @@ if wezterm.config_builder then
     config = wezterm.config_builder()
 end
 
+-- Force XWayland instead of native Wayland.
+-- wezterm 20240203 (Feb 2024) against Hyprland 0.56.2 connects, gets a valid
+-- xdg_toplevel configure (2880x1800 MAXIMIZED) and initializes OpenGL, but then
+-- never commits a frame after NeedRepaint -- so the compositor never maps the
+-- window. Result: mod+Enter spawns a live wezterm process (with its shell child)
+-- that is permanently invisible. Routing through XWayland avoids that path.
+-- Remove this once wezterm is upgraded to a build new enough for this compositor.
+config.enable_wayland = false
+
 config.tab_bar_at_bottom = true
 config.use_fancy_tab_bar = false
 config.tab_and_split_indices_are_zero_based = true
