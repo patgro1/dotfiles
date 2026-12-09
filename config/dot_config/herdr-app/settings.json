@@ -1,13 +1,12 @@
 {
-  "zoom": 1,
+  "zoom": 0.9,
   "sounds": {
-    "enabled": true
+    "enabled": true,
+    "blocked": "sounds/needs-alert.mp3",
+    "done": "sounds/soft-chime.mp3"
   },
   "font_ligatures": false,
-  "terminal_rtl": false,
-  "terminal_line_height": 1,
-  "terminal_cell_width": 1,
-  "terminal_scroll_speed": 1,
   "minimum_contrast": 1,
-  "appearance": "dark"
+  "font_size": 13,
+  "ui_font": "Open Sans"
 }
