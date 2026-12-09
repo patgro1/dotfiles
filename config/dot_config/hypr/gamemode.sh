@@ -1,21 +1,22 @@
 #!/usr/bin/env sh
-HYPRGAMEMODE=$(hyprctl getoption animations:enabled | awk 'NR==1{print $2}')
-if [ "$HYPRGAMEMODE" = 1 ] ; then
-    hyprctl --batch "\
-        keyword animations:enabled 0;\
-        keyword animation borderangle,0; \
-        keyword decoration:shadow:enabled 0;\
-        keyword decoration:blur:enabled 0;\
-	    keyword decoration:fullscreen_opacity 1;\
-        keyword general:gaps_in 0;\
-        keyword general:gaps_out 0;\
-        keyword general:border_size 1;\
-        keyword decoration:rounding 0"
+# Toggle "game mode": kill animations/blur/shadows/gaps. Turning it off reloads the config.
+# Hyprland >= 0.57 dropped `hyprctl keyword`; runtime overrides go through `hyprctl eval` (Lua).
+if hyprctl -j getoption animations:enabled | grep -q '"bool": true'; then
+    hyprctl eval '
+        hl.config({
+            animations = { enabled = false },
+            decoration = {
+                shadow = { enabled = false },
+                blur = { enabled = false },
+                fullscreen_opacity = 1,
+                rounding = 0,
+            },
+            general = { gaps_in = 0, gaps_out = 0, border_size = 1 },
+        })
+        hl.animation({ leaf = "borderangle", enabled = false })
+    '
     hyprctl notify 1 5000 "rgb(40a02b)" "Gamemode [ON]"
-    exit
 else
     hyprctl notify 1 5000 "rgb(d20f39)" "Gamemode [OFF]"
     hyprctl reload
-    exit 0
 fi
-exit 1

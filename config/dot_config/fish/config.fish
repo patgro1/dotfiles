@@ -23,6 +23,8 @@ if status is-interactive
     set -Ux SNPSLMD_LICENSE_FILE 1702@localhost
     set -Ux SYNPLCTYD_LICENSE_FILE 1702@localhost
     set -Ux SALT_LICENSE_SERVER 1702@localhost
+    set -Ux DEFAULT_SIMULATOR riviera_pro
+
     set -Ux nvm_default_version lts
     
     # Set the color scheme to gruvbox
