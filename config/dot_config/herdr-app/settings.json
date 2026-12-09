@@ -5,8 +5,10 @@
     "blocked": "sounds/needs-alert.mp3",
     "done": "sounds/soft-chime.mp3"
   },
+  "font": "FiraCode Nerd Font",
   "font_ligatures": false,
   "minimum_contrast": 1,
   "font_size": 13,
-  "ui_font": "Open Sans"
+  "ui_font": "Open Sans",
+  "appearance": "dark"
 }

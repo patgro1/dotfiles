@@ -42,3 +42,8 @@ config/dot_config/herdr-app/layouts/*
 !config/dot_config/herdr-app/themes/
 config/dot_config/herdr-app/themes/*
 !config/dot_config/herdr-app/themes/gruvbox-material.json
+
+# machine-specific, created by herdr session-restore save.sh enable
+config/dot_config/systemd/user/herdr-session-save.service
+config/dot_config/systemd/user/herdr-session-save.timer
+config/dot_config/systemd/user/timers.target.wants/herdr-session-save.timer
