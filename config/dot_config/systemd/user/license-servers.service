@@ -1,0 +1,16 @@
+[Unit]
+Description=ALDEC + Microchip + Lattice FlexLM license servers
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# lmgrd forks and its launcher exits immediately, so the daemons detach to PID 1
+# rather than staying children of this unit - hence oneshot + RemainAfterExit.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/home/pgrogan/workspace/license_server/start.sh
+ExecStop=/home/pgrogan/workspace/license_server/stop.sh
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target

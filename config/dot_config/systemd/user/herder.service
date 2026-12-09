@@ -1,0 +1,15 @@
+# Written by `herder service install`; rerun it after moving the herder binary or
+# changing PATH.
+[Unit]
+Description=herder daemon
+Documentation=https://github.com/herder-sh/herder
+
+[Service]
+Type=exec
+Environment="PATH=/home/pgrogan/.local/bin:/home/pgrogan/.cargo/bin:/home/pgrogan/.local/share/nvm/v24.19.0/bin:/opt/Aldec/Riviera-PRO-2026.04-x64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/snap/bin:/home/pgrogan/.local/bin"
+ExecStart="/usr/bin/herder" daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
