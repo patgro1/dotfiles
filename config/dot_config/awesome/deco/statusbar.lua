@@ -21,6 +21,7 @@ local theme            = beautiful.get()
 -- local battery          = require("deco.widgets.battery")
 local spotify          = require("deco.widgets.spotify")
 local powerprofile     = require("deco.widgets.powerprofile")
+local caffeine         = require("deco.widgets.caffeine")
 
 local taglist_buttons  = deco.taglist()
 local tasklist_buttons = deco.tasklist()
@@ -117,6 +118,10 @@ local powerprofile_w = powerprofile({
     font = theme.font,
 })
 
+local caffeine_w = caffeine({
+    font = theme.font,
+})
+
 -- Separators
 local first   = wibox.widget.textbox(markup.font("Terminus 4", " "))
 local spr     = wibox.widget.textbox(' ')
@@ -189,6 +194,7 @@ awful.screen.connect_for_each_screen(function(s)
             cpu.widget,
             mem.widget,
             powerprofile_w,
+            caffeine_w,
             spr,
             battery.widget,
             theme.volume.widget,
