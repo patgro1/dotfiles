@@ -123,3 +123,28 @@ rm ~/.claude/hooks/tree-hook.py
 Then remove the six `tree-hook.py` entries from `~/.claude/settings.json`, or restore
 `~/.claude/settings.json.pre-tree-hook` if nothing else changed since. `keys.json.pre-tree` and
 `settings.json.pre-tree` are the herdr-app backups.
+
+## On top of mikedepo/herdr-setup my-main (current setup)
+
+Since herdr was reset to [mikedepo/herdr-setup](https://github.com/mikedepo/herdr-setup) @ `7e0de58` (layout `my-main`
+with the `agents-drag-n-drop` and `session-restore` mods), the tree runs as a variant of that layout, `my-main-tree`,
+rather than upstream's `main-tree`. Done 2026-12-09 on herdr-app 0.1.21.
+
+- Mods: same pinned `1f75a0d` copy as Part 1, step 3 (`spaces-tree` without `hooks/`, `tree-jump`, `tree-changes`).
+  The Claude hook from Part 2 is unchanged.
+- Layout: generated, not copied, so it follows whatever `my-main` holds:
+
+  ```bash
+  H=~/.config/herdr-app
+  node install_scripts/herdr-tree-layout.mjs $H/layouts/my-main.json $H/layouts/my-main-tree.json \
+       $H/layouts/.state/my-main.json
+  herdr-app do layout.switch '{"name":"my-main-tree"}'
+  ```
+
+  It makes two changes: the `spaces` block shows `spaces-tree`, and the `panel-body` stack gets a `tree-changes` child.
+  spaces-tree opens that child by these ids. It also copies `my-main`'s theme pick from `.state` onto the new
+  layout's root, `{light: paper, dark: gruvbox-material}`, so gruvbox stays. The `agents-drag-n-drop` agents list,
+  pane header and terminal menu, the Resume sessions button and the Changes/Files panels are all kept. Re-run it
+  after `my-main` changes. Layouts are gitignored here, so both layouts live only in `~/.config/herdr-app`.
+- Keys: `ctrl-shift-j` opens `tree-jump`. It is set in the tracked `keys.json` and was unbound in herdr-setup's keys.
+- Back to Mike's layout: `herdr-app do layout.switch '{"name":"my-main"}'`, or `ctrl-shift-l`.
