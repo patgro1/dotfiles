@@ -65,7 +65,8 @@ Rules: never overwrite an existing name, and read the files before copying. If `
 
 ## Part 2: Claude Code subagent hook (from this repo)
 
-Files: `config/claude/hooks/tree-hook.py`, `install_scripts/install_claude_hooks.sh`.
+Files: `config/claude/hooks/tree-hook.py`, `config/claude/hooks/claude-subagent-view.py` (the click-to-view helper, see
+the local patch below), `install_scripts/install_claude_hooks.sh`.
 
 ```bash
 cd ~/dotfiles   # wherever this repo lives
@@ -74,11 +75,13 @@ sha256sum config/claude/hooks/tree-hook.py
 bash install_scripts/install_claude_hooks.sh
 ```
 
-The script verifies that sha256 (aborts on mismatch), installs the file to `~/.claude/hooks/tree-hook.py` (mode 755),
-backs up `~/.claude/settings.json` once to `settings.json.pre-tree-hook` (creates `{}` if missing), and merges six
+The script verifies that sha256 (aborts on mismatch), installs the file to `~/.claude/hooks/tree-hook.py` and the viewer to
+`~/.claude/hooks/claude-subagent-view.py` (both mode 755), backs up `~/.claude/settings.json` once to `settings.json.pre-tree-hook` (creates `{}` if missing), and merges six
 entries running `python3 "$HOME/.claude/hooks/tree-hook.py" claude` (timeout 5): `SessionStart`, and
 `PreToolUse`, `PostToolUse`, `PostToolUseFailure` (matcher `Agent|Task`), `SubagentStart`, `SubagentStop`. Idempotent;
-reruns normalise existing entries. Restart Claude sessions afterwards.
+reruns normalise existing entries. Restart Claude sessions afterwards. A remote machine's operator runs the same two
+steps there after pulling dotfiles (and again after any viewer change): the viewer must exist on every machine that
+runs Claude subagents.
 
 `$HOME` expansion in hook commands is verified on Linux (2026-12-09, herdr-app 0.1.21, layout `main-tree`): a
 subagent showed up nested under its parent after a session restart. Contingency only: if rows never appear, use `~` or
@@ -156,25 +159,47 @@ subagent row in the tree opens a peek over the tab with the subagent's transcrip
 assistant text, tool calls, the first 8 lines of each tool result, and the final report. A running subagent streams
 live. A finished one shows the whole log, then "press Enter to close". A second click on the same row reuses the same
 viewer, an `hc` terminal named `sa-<agent id>`. When the subagent changed files, the row gets a "Files it changed"
-hover button that opens the tree-changes panel. Before the patch, clicking the row did that. Codex and Antigravity
-rows, and rows from other machines, behave as before.
+hover button that opens the tree-changes panel. Codex and Antigravity rows behave as before. It works for rows from
+this machine and from remote machines (`hc run --on <machine>`): the transcript lives on the machine of the agent.
 
-- Viewer: `config/claude/hooks/claude-subagent-view.py`. It finds `~/.claude/projects/*/*/subagents/agent-<id>.jsonl`
-  from the row's agent id and needs no hook change. Run it by hand with `python3 claude-subagent-view.py <agent-id>
-  [--no-follow] [--full]`.
-- Patch: `install_scripts/patches/spaces-tree-subagent-view.patch` (+27/-5 against `1f75a0d`'s `main.js`).
+- Viewer: `config/claude/hooks/claude-subagent-view.py`, installed by `install_claude_hooks.sh` to
+  `~/.claude/hooks/claude-subagent-view.py` on every machine. The mod's own `hooks/claude-subagent-view.py` copy is no
+  longer needed. It finds `~/.claude/projects/*/*/subagents/agent-<id>.jsonl` from the row's agent id and needs no hook
+  change. By hand: `python3 claude-subagent-view.py <agent-id> [--no-follow] [--full]`.
+- Patch: `install_scripts/patches/spaces-tree-subagent-view.patch`, against `1f75a0d`'s `main.js`. The mod runs
+  `hc run --bg --json --no-parent --no-notify --rm --name sa-<id> [--on <machine>] -- sh -c <fixed script> sh <id>`.
+  The id is validated (`[A-Za-z0-9_-]{1,64}`) and passed as `$1`, never spliced into the script. If the viewer is
+  missing the terminal prints how to install it, waits 8 s and closes; the click then falls back to focusing the pane.
 
-Apply it after copying the pinned mods (Part 1, step 3), and again after every re-pin:
+Apply it to a pristine pinned `main.js` (Part 1, step 3), and again after every re-pin (re-copy `mods/spaces-tree` from
+the pin first, then drop its `hooks/`):
 
 ```bash
 H=~/.config/herdr-app; D=~/dotfiles
 (cd $H && patch -p1 --dry-run < $D/install_scripts/patches/spaces-tree-subagent-view.patch \
        && patch -p1 < $D/install_scripts/patches/spaces-tree-subagent-view.patch)
-mkdir -p $H/mods/spaces-tree/hooks
-install -m 755 $D/config/claude/hooks/claude-subagent-view.py $H/mods/spaces-tree/hooks/claude-subagent-view.py
+bash $D/install_scripts/install_claude_hooks.sh   # puts the viewer in ~/.claude/hooks
 herdr-app check mods/spaces-tree
 ```
 
-`git apply --directory=` is not needed: the patch paths are `mods/spaces-tree/main.js`, relative to
-`~/.config/herdr-app` or the upstream clone root. Mods hot-reload, so no restart is needed. To undo the patch, run
-`patch -p1 -R` with the same file, then remove `mods/spaces-tree/hooks/`.
+The patch paths are `mods/spaces-tree/main.js`, relative to `~/.config/herdr-app`. Mods hot-reload, so no restart is
+needed. To undo, restore the pristine `main.js` (re-copy from the pin, or `patch -p1 -R` with the same file).
+
+Status: the local path is tested; the remote path is untested until the first live click. Live test checklist:
+
+1. Remote: pull dotfiles, run `bash install_scripts/install_claude_hooks.sh`, check
+   `ls -l ~/.claude/hooks/claude-subagent-view.py` and `python3 --version`.
+2. From here, smoke test with a real agent id from the remote `~/.claude/projects/*/*/subagents/`:
+
+   ```bash
+   hc run --on pgrogan-kinze-laptop --bg --json --name sa-test --no-parent --no-notify --rm -- \
+     sh -c 'exec python3 "$HOME/.claude/hooks/claude-subagent-view.py" "$1"' sh <agent-id>
+   ```
+
+   Check the `address` form in the output (`machine/tN` or bare `tN`; the mod prefixes `machine/` when bare).
+3. `hc get` / `hc read` that terminal, then `terminal.peek` it.
+4. Click a remote subagent row: the peek opens, follows a running subagent live, and ends on a finished one.
+5. Click the same row twice: the second click reuses the terminal, no second `sa-<id>` appears.
+6. Failure cases: viewer absent (message shows, then the pane gets focused), machine asleep (click falls back to
+   pane focus, no hang).
+7. Re-check a local click.
