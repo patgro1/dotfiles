@@ -10,13 +10,14 @@
  const REMOTE_MS = 5000; // another machine's hook files are read at most this often
  // Prints each named terminal's hook file on the machine it runs on, behind a marker line.
  const REMOTE_READ = 'cd "$HOME/.local/state/spaces-tree" 2>/dev/null || exit 0; for id; do [ -f "$id.json" ] && { printf "\\n@@spaces-tree@@ %s\\n" "$id"; cat "$id.json"; }; done; exit 0';
-@@ -391,6 +394,23 @@
+@@ -391,6 +394,25 @@
        }));
    }
  
 +  // Peek at a Claude Code subagent's transcript, live while it runs, in an `hc` terminal named after it
 +  // (on its machine, `on`, when remote): a second click peeks at the same one. False when there's none to show.
-+  async viewSubagent(sid, on) {
++  // A new terminal is only peekable once the app lists it, a moment after `hc run --bg` returns: wait for it.
++  async viewSubagent(sid, on, cx) {
 +    if (!/^[A-Za-z0-9_-]{1,64}$/.test(sid)) return false;
 +    const name = `sa-${sid.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(-29)}`;
 +    const here = (a) => (on ? a?.startsWith(`${on}/`) : !a?.includes("/"));
@@ -26,6 +27,7 @@
 +        ...(on ? ["--on", on] : ["--cwd", home()]), "--", "sh", "-c", VIEW_SCRIPT, "sh", sid]).catch(() => null);
 +      try { addr = r?.code === 0 ? JSON.parse(r.stdout).address : null; } catch { addr = null; }
 +      if (addr && on && !addr.includes("/")) addr = `${on}/${addr}`;
++      for (let i = 0; addr && i < 50 && !terminals().some((x) => x.address === addr); i++) await cx.sleep(100);
 +    }
 +    if (addr) run("terminal.peek", { terminal: addr });
 +    return Boolean(addr);
@@ -34,7 +36,7 @@
    // Show a row's changes in the tree-changes panel at the right, at once. The tab bar restores
    // each space's panel when the click moves to another space, which can close it: open it again then.
    showChanges(view, cx) {
-@@ -944,6 +964,8 @@
+@@ -944,6 +966,8 @@
        .sort(([, a], [, b]) => (a.start ?? 0) - (b.start ?? 0));
      for (const [sid, s] of subs) {
        const running = s.status === "running";
@@ -43,7 +45,7 @@
        out.push(this.subRow(t, {
          id: `space-hsub-${p.terminal}-${sid}`,
          ind,
-@@ -953,13 +975,18 @@
+@@ -953,13 +977,18 @@
          right: running ? "running" : "done",
          rightColor: running ? (t.working ?? t.accent) : t.dim,
          extra: s.files?.length ? [div().flex_none().text_size(11).text_color(t.dim).child(`${s.files.length} ${s.files.length === 1 ? "file" : "files"}`)] : [],
@@ -51,7 +53,7 @@
 +        tip: `${br.agent ?? "agent"} subagent · ${running ? "running" : "done"}${log ? " · click: its output" : view ? " · click: the files it changed" : ""}`,
          onClick: (cx) => {
 +          // No transcript (yet): its agent's pane, as before.
-+          if (log) return void this.viewSubagent(sid, on).then((ok) => ok || run("pane.focus", { pane: p.pane }));
++          if (log) return void cx.spawn(async (cx) => (await this.viewSubagent(sid, on, cx)) || run("pane.focus", { pane: p.pane }));
            run("pane.focus", { pane: p.pane });
 -          if (s.files?.length) this.showChanges({ kind: "subagent", title: s.name || "subagent", files: s.files, on }, cx);
 +          if (view) this.showChanges(view, cx);
