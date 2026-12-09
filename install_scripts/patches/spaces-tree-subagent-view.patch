@@ -1,0 +1,73 @@
+--- a/mods/spaces-tree/main.js	2026-12-09 13:02:36.363360272 -0500
++++ b/mods/spaces-tree/main.js	2026-12-09 13:03:01.818178983 -0500
+@@ -8,7 +8,7 @@
+ 
+ import { View, div, svg, image } from "gpui-kit";
+ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+-import { spaces, machines, panes, agents, focused, terminals, readTextFile, home, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
++import { spaces, machines, panes, agents, focused, terminals, readTextFile, home, appHome, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+ 
+ const OPEN_KEY = "spaces-tree.open";
+ const AUTO_KEY = "spaces-tree.auto"; // "1": the shown space unfolds by itself, the one left folds
+@@ -56,6 +56,8 @@
+ }
+ // Written by hooks/tree-hook.py (Claude Code, Codex, Antigravity hooks), one file per terminal.
+ const BRIDGE_DIR = () => `${home()}/.local/state/spaces-tree`;
++// Shows a Claude Code subagent's transcript like a terminal (subagents run in-process, without one).
++const SUBAGENT_VIEW = () => `${appHome()}/mods/spaces-tree/hooks/claude-subagent-view.py`;
+ const REMOTE_MS = 5000; // another machine's hook files are read at most this often
+ // Prints each named terminal's hook file on the machine it runs on, behind a marker line.
+ const REMOTE_READ = 'cd "$HOME/.local/state/spaces-tree" 2>/dev/null || exit 0; for id; do [ -f "$id.json" ] && { printf "\\n@@spaces-tree@@ %s\\n" "$id"; cat "$id.json"; }; done; exit 0';
+@@ -391,6 +393,20 @@
+       }));
+   }
+ 
++  // Peek at a Claude Code subagent's transcript, live while it runs, in an `hc` terminal
++  // named after it: a second click peeks at the same one. False when there's none to show.
++  async viewSubagent(sid) {
++    const name = `sa-${sid.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(-29)}`;
++    let addr = this.terms.find((x) => x.name === name)?.address;
++    if (!addr) {
++      const r = await hc(["run", "--bg", "--json", "--no-parent", "--no-notify", "--rm", "--name", name,
++        "--cwd", home(), "--", "python3", SUBAGENT_VIEW(), sid]).catch(() => null);
++      try { addr = r?.code === 0 ? JSON.parse(r.stdout).address : null; } catch { addr = null; }
++    }
++    if (addr) run("terminal.peek", { terminal: addr });
++    return Boolean(addr);
++  }
++
+   // Show a row's changes in the tree-changes panel at the right, at once. The tab bar restores
+   // each space's panel when the click moves to another space, which can close it: open it again then.
+   showChanges(view, cx) {
+@@ -944,6 +960,8 @@
+       .sort(([, a], [, b]) => (a.start ?? 0) - (b.start ?? 0));
+     for (const [sid, s] of subs) {
+       const running = s.status === "running";
++      const view = s.files?.length ? { kind: "subagent", title: s.name || "subagent", files: s.files, on } : null;
++      const log = br.agent === "claude" && !on; // its transcript is on this computer
+       out.push(this.subRow(t, {
+         id: `space-hsub-${p.terminal}-${sid}`,
+         ind,
+@@ -953,13 +971,18 @@
+         right: running ? "running" : "done",
+         rightColor: running ? (t.working ?? t.accent) : t.dim,
+         extra: s.files?.length ? [div().flex_none().text_size(11).text_color(t.dim).child(`${s.files.length} ${s.files.length === 1 ? "file" : "files"}`)] : [],
+-        tip: `${br.agent ?? "agent"} subagent · ${running ? "running" : "done"}${s.files?.length ? " · click: the files it changed" : ""}`,
++        tip: `${br.agent ?? "agent"} subagent · ${running ? "running" : "done"}${log ? " · click: its output" : view ? " · click: the files it changed" : ""}`,
+         onClick: (cx) => {
++          // No transcript (yet): its agent's pane, as before.
++          if (log) return void this.viewSubagent(sid).then((ok) => ok || run("pane.focus", { pane: p.pane }));
+           run("pane.focus", { pane: p.pane });
+-          if (s.files?.length) this.showChanges({ kind: "subagent", title: s.name || "subagent", files: s.files, on }, cx);
++          if (view) this.showChanges(view, cx);
+         },
+-        changes: s.files?.length ? { kind: "subagent", title: s.name || "subagent", files: s.files, on } : null,
+-        buttons: running ? [] : [this.kidButton(t, `space-hsub-x-${p.terminal}-${sid}`, "x", "Hide", (cx) => this.hideSub(`${p.terminal}:${sid}`, cx))],
++        changes: view,
++        buttons: [
++          ...(log && view ? [this.kidButton(t, `space-hsub-f-${p.terminal}-${sid}`, "git-compare", "Files it changed", (cx) => this.showChanges(view, cx))] : []),
++          ...(running ? [] : [this.kidButton(t, `space-hsub-x-${p.terminal}-${sid}`, "x", "Hide", (cx) => this.hideSub(`${p.terminal}:${sid}`, cx))]),
++        ],
+       }));
+     }
+     for (const [top, wt] of Object.entries(br?.worktrees ?? {})) {

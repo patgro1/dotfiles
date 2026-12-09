@@ -148,3 +148,33 @@ rather than upstream's `main-tree`. Done 2026-12-09 on herdr-app 0.1.21.
   after `my-main` changes. Layouts are gitignored here, so both layouts live only in `~/.config/herdr-app`.
 - Keys: `ctrl-shift-j` opens `tree-jump`. It is set in the tracked `keys.json` and was unbound in herdr-setup's keys.
 - Back to Mike's layout: `herdr-app do layout.switch '{"name":"my-main"}'`, or `ctrl-shift-l`.
+
+## Local patch: click a subagent to view its transcript
+
+Claude Code runs subagents inside its own process, so they have no terminal. With this patch, clicking a Claude
+subagent row in the tree opens a peek over the tab with the subagent's transcript, rendered like a terminal: the task,
+assistant text, tool calls, the first 8 lines of each tool result, and the final report. A running subagent streams
+live. A finished one shows the whole log, then "press Enter to close". A second click on the same row reuses the same
+viewer, an `hc` terminal named `sa-<agent id>`. When the subagent changed files, the row gets a "Files it changed"
+hover button that opens the tree-changes panel. Before the patch, clicking the row did that. Codex and Antigravity
+rows, and rows from other machines, behave as before.
+
+- Viewer: `config/claude/hooks/claude-subagent-view.py`. It finds `~/.claude/projects/*/*/subagents/agent-<id>.jsonl`
+  from the row's agent id and needs no hook change. Run it by hand with `python3 claude-subagent-view.py <agent-id>
+  [--no-follow] [--full]`.
+- Patch: `install_scripts/patches/spaces-tree-subagent-view.patch` (+27/-5 against `1f75a0d`'s `main.js`).
+
+Apply it after copying the pinned mods (Part 1, step 3), and again after every re-pin:
+
+```bash
+H=~/.config/herdr-app; D=~/dotfiles
+(cd $H && patch -p1 --dry-run < $D/install_scripts/patches/spaces-tree-subagent-view.patch \
+       && patch -p1 < $D/install_scripts/patches/spaces-tree-subagent-view.patch)
+mkdir -p $H/mods/spaces-tree/hooks
+install -m 755 $D/config/claude/hooks/claude-subagent-view.py $H/mods/spaces-tree/hooks/claude-subagent-view.py
+herdr-app check mods/spaces-tree
+```
+
+`git apply --directory=` is not needed: the patch paths are `mods/spaces-tree/main.js`, relative to
+`~/.config/herdr-app` or the upstream clone root. Mods hot-reload, so no restart is needed. To undo the patch, run
+`patch -p1 -R` with the same file, then remove `mods/spaces-tree/hooks/`.
