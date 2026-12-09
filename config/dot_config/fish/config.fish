@@ -16,15 +16,13 @@ if status is-interactive
     if test -e $XDG_CONFIG_HOME/emacs/bin
         set -a PATH $XDG_CONFIG_HOME/emacs/bin
     end
-    set -Ux FIRMWARES_API_KEY REDACTED
-    set -Ux FIRMWARES_API_URL https://firmwares.enyx.fr/
-    set -Ux FIRMWARES_API_BACKUP_PATH /media/collabwork/temp/redmine_uploads_failure/
+    fish_add_path /opt/Aldec/Riviera-PRO-2026.04-x64/bin
 
-    set -Ux DEFAULT_SIMULATOR riviera_pro
-
-    set -Ux GOOGLE_CLOUD_PROJECT_ID "mindful-braid-484220-f2"
-    set -Ux GEMINI_API_KEY REDACTED
-
+    set -Ux QT_QPA_PLATFORM xcb
+    set -Ux LM_LICENSE_FILE 27009@localhost:1702@localhost:7788@localhost
+    set -Ux SNPSLMD_LICENSE_FILE 1702@localhost
+    set -Ux SYNPLCTYD_LICENSE_FILE 1702@localhost
+    set -Ux SALT_LICENSE_SERVER 1702@localhost
     set -Ux nvm_default_version lts
     
     # Set the color scheme to gruvbox
