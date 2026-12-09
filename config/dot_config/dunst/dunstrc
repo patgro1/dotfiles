@@ -1,16 +1,57 @@
+# dunst — notification daemon for the BSPWM session (X11, started by launch.sh).
+# Hyprland uses mako (../mako/config) because dunst, being an X11 client,
+# gets no pointer input and cannot be pinned there. Colours are kept in sync
+# between the two so notifications look the same in either session.
+#
+# Dismissal comes from the WM, not from here: dunst dropped its built-in
+# [shortcuts] section back in 1.7, and under Hyprland dunst is an XWayland
+# client, which cannot grab keys globally regardless. So the close/history/DND
+# binds live in ../hypr/hyprland.conf and ../sxhkd/sxhkdrc, and both call
+# dunstctl. Mouse dismissal is configured below and works in both sessions.
+
 [global]
-frame_color = "#89B4FA"
-separator_color= frame
+    # Show popups on the monitor the mouse is on. The default (follow = none)
+    # pins every notification to monitor 0 — the laptop panel — which is why
+    # they kept landing on the wrong screen while docked.
+    #
+    # Do NOT use follow = keyboard here: under Hyprland dunst sees the world
+    # through XWayland, and native Wayland windows simply do not exist as X
+    # windows, so focus-follow would never resolve to the right output.
+    follow = mouse
+
+    origin = top-right
+    offset = (10, 50)
+    width = (300, 500)
+    notification_limit = 20
+
+    # Show a "(N more)" line rather than silently swallowing the overflow.
+    indicate_hidden = yes
+    show_indicators = yes
+
+    # History worth recalling — this is the poor man's notification center,
+    # popped back onto screen with dunstctl history-pop (super+ctrl+n).
+    history_length = 50
+    sticky_history = yes
+
+    # Mouse dismissal. These match dunst's built-in defaults; they are spelled
+    # out because they are the fastest way to clear a critical popup, which has
+    # timeout = 0 and therefore never expires on its own.
+    mouse_left_click = close_current
+    mouse_middle_click = do_action, close_current
+    mouse_right_click = close_all
+
+    frame_color = "#89B4FA"
+    separator_color= frame
 
 [urgency_low]
-background = "#1E1E2E"
-foreground = "#CDD6F4"
+    background = "#1E1E2E"
+    foreground = "#CDD6F4"
 
 [urgency_normal]
-background = "#1E1E2E"
-foreground = "#CDD6F4"
+    background = "#1E1E2E"
+    foreground = "#CDD6F4"
 
 [urgency_critical]
-background = "#1E1E2E"
-foreground = "#CDD6F4"
-frame_color = "#FAB387"
+    background = "#1E1E2E"
+    foreground = "#CDD6F4"
+    frame_color = "#FAB387"

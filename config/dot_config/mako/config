@@ -1,68 +1,73 @@
+# mako — notification daemon for the HYPRLAND session only.
+# bspwm keeps dunst (see ../dunst/dunstrc); colours are kept in sync between
+# the two so notifications look the same either side of the migration.
+#
+# Why not dunst here as well: dunst is an X11 client, so under Hyprland its
+# popups are override-redirect XWayland surfaces. Hyprland renders them but
+# never routes pointer input to them (verified — dunst logged zero ButtonPress
+# events for a real click), and refuses to pin them, so they stay on whichever
+# workspace was active when they fired. mako is a native Wayland client using
+# layer-shell, an output-level overlay that sits above every workspace by
+# design and takes clicks normally. No dunst setting can grant it those.
+
+# Empty output = show on the focused output. mako's equivalent of dunst's
+# follow=mouse, and why popups land where you are working instead of
+# defaulting to the laptop panel.
+output=
+layer=overlay
+anchor=top-right
+
 sort=-time
-
+font=inconsolata 14
 width=500
-
-background-color=#282828
-text-color=#ebdbb2
-
+height=150
+margin=10
+padding=10
 border-size=2
-border-color=#88c0d0
 border-radius=2
 
-max-icon-size=64
-default-timeout=5000
-font=inconsolata 14
-
+# Chrome and other web notifications ship an icon; keep showing them.
 icons=1
+max-icon-size=64
 markup=1
+
+# Catppuccin Mocha, matched to ../dunst/dunstrc so both sessions look alike.
+# (This replaces the previous gruvbox palette — revert these four lines to
+#  #282828 / #ebdbb2 / #88c0d0 if you preferred it.)
+background-color=#1E1E2E
+text-color=#CDD6F4
+border-color=#89B4FA
+progress-color=over #313244
+
+default-timeout=10000
+max-visible=20
+
+# Click to dismiss — the behaviour dunst cannot provide under Hyprland.
+on-button-left=dismiss
+on-button-right=dismiss-all
+on-button-middle=invoke-default-action
+
+# Backlog for `makoctl restore` (super+ctrl+n).
+history=1
+max-history=50
 
 [urgency=low]
 border-color=#cccccc
+default-timeout=10000
 
 [urgency=normal]
-border-color=#83a598
+default-timeout=10000
 
-[urgency=high]
-border-color=#bf616a
+[urgency=critical]
+border-color=#FAB387
 default-timeout=0
 
 [category=mpd]
 default-timeout=2000
 group-by=category
-# Take a look at the mako manpage with the command:
-#   man 5 mako
-# To view all configuration options.
 
-#font=Cozette 11
-#format=<b>%a ⏵</b> %s\n%b
-#sort=-time
-#layer=overlay
-#anchor=bottom-center
-#background-color=#2e3440
-#width=300
-#height=110
-#margin=5
-#padding=0,5,10
-#border-size=2
-#border-color=#88c0d0
-#border-radius=15
-#icons=0
-#max-icon-size=64
-#default-timeout=5000
-#ignore-timeout=1
-#
-#[urgency=normal]
-#border-color=#d08770
-#
-#[urgency=high]
-#border-color=#bf616a
-#default-timeout=0
-#
-#[app-name=lightcord]
-#border-color=#88c0d0
-#
-#[summary~="log-.*"]
-#border-color=#a3be8c
-#
-#[app-name=lightcord summary~="(.*(^| )orz|ORZ|sto|STO|otl|OTL( |$).*)"]
-#invisible=1
+# Do-not-disturb, toggled by super+alt+n via `makoctl mode -t do-not-disturb`.
+# invisible=1 suppresses the popup but still records it in history, so nothing
+# is lost while DND is on.
+[mode=do-not-disturb]
+invisible=1
