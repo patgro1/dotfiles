@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install the herdr spaces-tree Claude Code hook (narrow variant: subagent tracking only).
-# Idempotent. Copies config/claude/hooks/* to ~/.claude/hooks and merges hook entries into ~/.claude/settings.json.
+# Idempotent. Copies tree-hook.py and claude-subagent-view.py (the spaces-tree click-to-view helper) to ~/.claude/hooks
+# and merges hook entries into ~/.claude/settings.json.
 # Commands use "$HOME" (expanded by the shell Claude Code runs hooks in), so no machine-specific paths are committed.
 # tree-hook.py: https://github.com/treemiddle/herdr-spaces-tree @ 1f75a0d, sha256 below.
 set -euo pipefail
@@ -8,12 +9,15 @@ set -euo pipefail
 EXPECTED_SHA=90e299552b8288e57d6dfeefbfa9173a8baa4388cbaf28b2a79c643aa59a9950
 CONFIG_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 SRC=$CONFIG_DIR/claude/hooks/tree-hook.py
+VIEWER=$CONFIG_DIR/claude/hooks/claude-subagent-view.py
 DEST_DIR=$HOME/.claude/hooks
 SETTINGS=$HOME/.claude/settings.json
 
 echo "$EXPECTED_SHA  $SRC" | sha256sum -c --quiet -
+[ -f "$VIEWER" ] || { echo "missing $VIEWER" >&2; exit 1; }
 mkdir -p "$DEST_DIR"
 install -m 755 "$SRC" "$DEST_DIR/tree-hook.py"
+install -m 755 "$VIEWER" "$DEST_DIR/claude-subagent-view.py"
 
 [ -f "$SETTINGS" ] || echo '{}' > "$SETTINGS"
 [ -e "$SETTINGS.pre-tree-hook" ] || cp -p "$SETTINGS" "$SETTINGS.pre-tree-hook"
@@ -47,4 +51,4 @@ with os.fdopen(fd, "w") as f:
 os.chmod(tmp, os.stat(path).st_mode & 0o777)
 os.replace(tmp, path)
 PY
-echo "tree-hook installed; restart Claude sessions to pick it up."
+echo "tree-hook and claude-subagent-view installed; restart Claude sessions to pick it up."
