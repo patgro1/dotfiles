@@ -63,18 +63,18 @@ if IS_LAPTOP then
     --
     --   eDP-1     x =    0 ..  2880    y =    0 .. 1800
     --   Samsung   x = 2880 ..  5040    y =    0 .. 3840   (rotated, 2160 x 3840)
-    --   Gigabyte  x = 5040 ..          y = 2400 ..
+    --   Gigabyte  x = 5040 .. 8880    y = 1680 .. 3840   (3840 x 2160)
     --
-    -- y = 2400 bottom-aligns a 1440-tall Gigabyte with the Samsung (3840 - 1440).
-    -- NOTE: the mode below is 3840x2160 (as in hyprland.conf), for which the
-    -- bottom-aligned y would be 1680 -- both values carried over unchanged.
+    -- y = 1680 bottom-aligns the 3840x2160 mode below with the Samsung
+    -- (3840 - 2160). If the mode is changed to 2560x1440@60, use y = 2400
+    -- (3840 - 1440).
     --
     -- The Gigabyte hangs off the dock's HDMI port: the dock converts DP->HDMI
     -- internally (Linux still names it DP-*), and that converter caps out around
     -- HDMI 1.4 pixel clocks. 4K60 was black there on 2026-08-24 while 1440p60
     -- came up instantly; 3840x2160@30 also fits. If it goes dark again, set
     -- mode = "2560x1440@60". Changing its height means y = 3840 - <height>.
-    hl.monitor({ output = "desc:GIGA-BYTE TECHNOLOGY CO. LTD. Gigabyte M32U", mode = "3840x2160@60", position = "5040x2400", scale = 1, transform = 0 })
+    hl.monitor({ output = "desc:GIGA-BYTE TECHNOLOGY CO. LTD. Gigabyte M32U", mode = "3840x2160@60", position = "5040x1680", scale = 1, transform = 0 })
 
     -- Samsung LS27A70, PORTRAIT, on a real DP leg (full 4K60 is fine).
     -- transform 1 = 90 degrees.
