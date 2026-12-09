@@ -48,3 +48,11 @@
 	required = true
 [init]
 	defaultBranch = main
+[credential "https://github.com"]
+	helper = 
+	helper = !/usr/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/usr/bin/gh auth git-credential
+[url "git@github.com-work:kynze/"]
+	insteadOf = ssh://git@github.com/kynze/
