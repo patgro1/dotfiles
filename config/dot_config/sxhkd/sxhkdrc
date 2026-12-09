@@ -32,6 +32,21 @@ super + Return
 super + d
 	bash $HOME/.config/rofi/scripts/launcher_t2
 
+# Notifications. Same dunstctl binds as hyprland.conf, so dismissing a popup
+# is the same keystroke in either session. dunst ships no [shortcuts] section
+# any more, so these have to come from the WM.
+super + n
+	dunstctl close
+
+super + shift + n
+	dunstctl close-all
+
+super + ctrl + n
+	dunstctl history-pop
+
+super + alt + n
+	dunstctl set-paused toggle
+
 # rofi power menu
 super + p
 	bash $HOME/.config/rofi/scripts/powermenu_t2
@@ -106,7 +121,7 @@ super + ctrl + {h,j,k,l}
 	bspc monitor -f {west,south,north,east}
 
 # send window to monitor by direction
-super + ctrl + shift + {Left,Down,Up,Right}
+super + ctrl + shift + {h,j,k,l}
 	bspc node -m {west,south,north,east} --follow
 
 # move focused window to the next monitor  (Awesome: super+o move to screen)
@@ -145,15 +160,15 @@ super + ctrl + {1-9,0}
 super + bracket{left,right}
 	bspc desktop -f {prev,next}.local
 
-# --- resize  (Awesome: super+ctrl+shift+hjkl) -----------------------
+# --- resize  (Awesome: super+ctrl+shift+hjkl; on arrows here) -------
 # grow/shrink the focused window's edges.
-super + ctrl + shift + l
+super + ctrl + shift + Right
 	bspc node -z right 40 0
-super + ctrl + shift + h
+super + ctrl + shift + Left
 	bspc node -z right -40 0
-super + ctrl + shift + j
+super + ctrl + shift + Down
 	bspc node -z bottom 0 40
-super + ctrl + shift + k
+super + ctrl + shift + Up
 	bspc node -z bottom 0 -40
 
 # --- preselection (bspwm extra; harmless if unused) -----------------

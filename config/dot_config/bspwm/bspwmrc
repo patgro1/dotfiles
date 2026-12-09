@@ -12,7 +12,7 @@
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 # --- Input: swap CapsLock and Escape (matches Awesome's setxkbmap) ---
-setxkbmap -option caps:swapescape &
+# setxkbmap -option caps:swapescape &
 
 # --- Keybindings first, so we can always drive the WM even if the
 #     rest of autostart misbehaves ---
