@@ -27,3 +27,16 @@ config/dot_config/fish/fishd.tmp.*
 /config/tmux/.config/tmux/plugins
 
 config/dot_config/tmux/plugins
+
+# herdr-app: keep only user config; everything else is shipped or written by the app
+config/dot_config/herdr-app/*
+!config/dot_config/herdr-app/settings.json
+!config/dot_config/herdr-app/keys.json
+!config/dot_config/herdr-app/programs.json
+!config/dot_config/herdr-app/AGENTS.local.md
+!config/dot_config/herdr-app/layouts/
+config/dot_config/herdr-app/layouts/*
+!config/dot_config/herdr-app/layouts/agents.json
+!config/dot_config/herdr-app/themes/
+config/dot_config/herdr-app/themes/*
+!config/dot_config/herdr-app/themes/gruvbox-material.json
