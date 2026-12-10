@@ -71,7 +71,7 @@ the local patch below), `install_scripts/install_claude_hooks.sh`.
 ```bash
 cd ~/dotfiles   # wherever this repo lives
 sha256sum config/claude/hooks/tree-hook.py
-# must be 78c3a62374940a5f3f93b5d2a0921113bbfb30d8ec8a506a202f5ce21a30c509 (pinned 1f75a0d + local patch, below)
+# must be a7882a617996c829cb8e16caa367873c75932ecbb1999937689136b3f7fb3eb6 (pinned 1f75a0d + local patch, below)
 bash install_scripts/install_claude_hooks.sh
 ```
 
@@ -98,9 +98,17 @@ on resume a second `SubagentStart` with the same `agent_id` and no Agent call be
 as an internal helper and ignores it. It was not a hook race: the `flock` covers the whole read-modify-write, and 24
 concurrent launches lose no row.
 
+A second case (same day): a subagent that ends its turn while its own background work (a `Monitor`, a background
+shell) still runs is "waiting", and resumes on its own when that work reports. Its row showed done between turns, was
+pruned after 15 minutes, and the later resume's `SubagentStart` was ignored because the id was no longer in the state.
+
 The patch:
 
-- A `SubagentStart` for an agent id already in the state turns its row back to running.
+- A `SubagentStart` for an agent id already in the state turns its row back to running. One for an id the state no
+  longer has is still listed if `<session>/subagents/agent-<id>.meta.json` exists (internal helpers have none).
+- A `SubagentStop` whose `background_tasks` still has running tasks named in the subagent's own transcript
+  (`agent_transcript_path`) keeps the row running (`waiting` set). The list is session-wide (the parent's shells,
+  sibling subagents), hence the transcript check.
 - On every Claude hook event, rows are reconciled with `<session>/subagents/agent-<id>.meta.json` (only agents with a
   `toolUseId`, so internal helpers stay hidden). An unfinished agent whose transcript grew in the last 10 minutes gets
   a running row if it has none. A done row whose unfinished meta was rewritten after the row ended comes back. A

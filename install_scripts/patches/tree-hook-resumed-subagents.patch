@@ -9,10 +9,41 @@ diff --git a/tree-hook.py b/tree-hook.py
  
  
  def reply(agent, event):
-@@ -226,6 +227,49 @@ def add_file(entry, path, cwd):
+@@ -226,6 +227,82 @@ def add_file(entry, path, cwd):
          del files[:-KEEP_FILES]
  
  
++def claude_meta(transcript, sid):
++    """<session>/subagents/agent-<sid>.meta.json when the subagent was launched by an Agent call."""
++    if not isinstance(transcript, str) or not transcript.endswith(".jsonl") or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sid):
++        return None
++    try:
++        with open(os.path.join(transcript[:-6], "subagents", f"agent-{sid}.meta.json"), encoding="utf-8") as f:
++            meta = json.load(f)
++    except Exception:
++        return None
++    return meta if isinstance(meta, dict) and meta.get("toolUseId") else None
++
++
++def waits_on_own_work(sid, data):
++    """SubagentStop's background_tasks lists every running task of the session (the parent's
++    shells, sibling subagents...). Count only those the subagent's own transcript names."""
++    tasks = data.get("background_tasks")
++    path = data.get("agent_transcript_path")
++    if not isinstance(tasks, list) or not isinstance(path, str):
++        return False
++    ids = [str(t.get("id")) for t in tasks if isinstance(t, dict) and t.get("status") == "running"
++           and t.get("id") and str(t.get("id")) != sid]
++    if not ids:
++        return False
++    try:
++        with open(path, "rb") as f:
++            log = f.read()
++    except OSError:
++        return False
++    return any(i.encode() in log for i in ids)
++
++
 +def reconcile_claude(subs, transcript, now):
 +    """Self-heal Claude rows from <session>/subagents/agent-<id>.meta.json, which Claude Code
 +    writes on launch, rewrites with "finished": true at the end and rewrites without it when
@@ -43,7 +74,9 @@ diff --git a/tree-hook.py b/tree-hook.py
 +        if meta.get("finished"):
 +            # Only a finish written after the row (re)started counts: a resume restarts the
 +            # row a moment before Claude Code rewrites the meta.
-+            if row and row.get("status") == "running" and meta_mtime > max(row.get("start") or 0, row.get("resumed") or 0):
++            # A row waiting on its own background work has a finished meta too: leave it.
++            if (row and row.get("status") == "running" and not row.get("waiting")
++                    and meta_mtime > max(row.get("start") or 0, row.get("resumed") or 0)):
 +                row.update(status="done", end=meta_mtime)
 +        elif now - log_mtime < LIVE_TRANSCRIPT:
 +            if row is None and str(meta["toolUseId"]) not in subs:
@@ -59,18 +92,44 @@ diff --git a/tree-hook.py b/tree-hook.py
  def update(state, agent, event, data):
      now = time.time()
      state["agent"] = agent
-@@ -289,6 +333,10 @@ def update(state, agent, event, data):
+@@ -289,6 +366,11 @@ def update(state, agent, event, data):
                  entry.update(status="done", end=now)
              if event == "PostToolUseFailure" and call_id in subs and not key:
                  del subs[call_id]
 +    elif event == "SubagentStart" and agent == "claude" and str(data.get("agent_id") or "") in subs:
-+        # A finished subagent resumed (SendMessage to it): Claude Code starts it again under
-+        # the same agent_id, with no Agent call behind it.
++        # A finished subagent resumed (SendMessage to it, or its own background work reported):
++        # Claude Code starts it again under the same agent_id, with no Agent call behind it.
 +        subs[str(data["agent_id"])].update(status="running", end=None, resumed=now)
++        subs[str(data["agent_id"])].pop("waiting", None)
      elif event == "SubagentStart":
          sid = str(data.get("agent_id") or data.get("subagent_id") or data.get("id") or f"s{now}")
          kind = str(data.get("agent_type") or data.get("subagent_type") or "")
-@@ -367,10 +415,14 @@ def update(state, agent, event, data):
+@@ -306,11 +388,23 @@ def update(state, agent, event, data):
+         elif agent != "claude" or pick:
+             subs[sid] = {"name": (pick or {}).get("desc") or kind or "subagent", "type": kind,
+                          "status": "running", "start": now, "end": None}
++        else:
++            # A resume of a subagent whose row was already pruned: an Agent-launched one has a
++            # meta file (internal helpers have none).
++            meta = claude_meta(data.get("transcript_path"), sid)
++            if meta:
++                subs[sid] = {"name": str(meta.get("description") or kind or "subagent"), "type": kind,
++                             "status": "running", "start": now, "end": None, "resumed": now}
+     elif event == "SubagentStop":
+         sid = str(data.get("agent_id") or data.get("subagent_id") or data.get("id") or "")
+         kind = str(data.get("agent_type") or data.get("subagent_type") or "")
+-        if sid in subs:
++        if sid in subs and agent == "claude" and waits_on_own_work(sid, data):
++            # Turn ended with its own background work still running: it resumes when that
++            # reports, so it is not done.
++            subs[sid].update(status="running", end=None, waiting=now)
++        elif sid in subs:
+             subs[sid].update(status="done", end=now)
++            subs[sid].pop("waiting", None)
+         # An end with no recorded start is an internal helper (see SubagentStart): skip it.
+     elif agent == "codex" and event == "PostToolUse" and tool.endswith("spawn_agent") and isinstance(tin, dict):
+         # Codex reports spawn_agent before SubagentStart: keep its task name for that start.
+@@ -367,10 +461,14 @@ def update(state, agent, event, data):
                  if s.get("status") == "running" and not s.get("conv"):
                      s.update(status="done", end=now)
  
