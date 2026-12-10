@@ -45,13 +45,19 @@ local IS_LAPTOP = has_internal_panel()
 -- `preferred`, because forcing an unsupported mode hard-froze the machine once.
 -- The rightmost one advertises 2560x1440@144 if you want to try it.
 -- Harmless on the desktop: these monitors are never connected there.
+--
+-- Layout (logical px), top-aligned at y = 0:
+--   laptop    x =    0 .. 2880    y = 0 .. 1800
+--   Acer mid  x = 2880 .. 5440    y = 0 .. 1440
+--   Acer right x = 5440 .. 6880   y = 0 .. 2560   (PORTRAIT, 1440 x 2560)
 
 -- MIDDLE screen (immediately right of the laptop)
 hl.monitor({ output = "desc:Acer Technologies MGB270U P2 16210309F4B00", mode = "preferred", position = "2880x0", scale = 1 })
 -- Same desk position, different Acer unit seen 2026-12-01.
 hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1625008B04B00", mode = "preferred", position = "2880x0", scale = 1 })
--- RIGHTMOST screen
-hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1621030A04B00", mode = "preferred", position = "5440x0", scale = 1 })
+-- RIGHTMOST screen, PORTRAIT (rotated on the desk 2026-12-10).
+-- transform 1 = 90 degrees, same as the home Samsung.
+hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1621030A04B00", mode = "preferred", position = "5440x0", scale = 1, transform = 1 })
 
 if IS_LAPTOP then
     -- Laptop's own panel: far LEFT when docked, the only screen when not.
