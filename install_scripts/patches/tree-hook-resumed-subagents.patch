@@ -1,0 +1,88 @@
+diff --git a/tree-hook.py b/tree-hook.py
+--- a/tree-hook.py
++++ b/tree-hook.py
+@@ -26,6 +26,7 @@ PATCH_FILE = re.compile(r"^\*\*\* (?:Update File|Add File|Delete File|Move to):
+ KEEP_FILES = 300
+ KEEP_DONE = 15 * 60  # forget finished subagents after this many seconds
+ KEEP_RUNNING = 6 * 3600  # and "running" ones that never reported an end
++LIVE_TRANSCRIPT = 10 * 60  # Claude: an unfinished subagent whose transcript grew this recently is running
+ 
+ 
+ def reply(agent, event):
+@@ -226,6 +227,49 @@ def add_file(entry, path, cwd):
+         del files[:-KEEP_FILES]
+ 
+ 
++def reconcile_claude(subs, transcript, now):
++    """Self-heal Claude rows from <session>/subagents/agent-<id>.meta.json, which Claude Code
++    writes on launch, rewrites with "finished": true at the end and rewrites without it when
++    the agent is resumed. Catches hook events that never came or were dropped: a missing
++    running row comes back, a running row that finished ends."""
++    if not isinstance(transcript, str) or not transcript.endswith(".jsonl"):
++        return
++    folder = os.path.join(transcript[:-6], "subagents")
++    try:
++        names = [n for n in os.listdir(folder) if n.startswith("agent-") and n.endswith(".meta.json")]
++    except OSError:
++        return
++    for name in names:
++        sid = name[6:-10]
++        meta_path = os.path.join(folder, name)
++        try:
++            meta_mtime = os.stat(meta_path).st_mtime
++            log_mtime = os.stat(meta_path[:-10] + ".jsonl").st_mtime
++            if now - max(meta_mtime, log_mtime) > KEEP_RUNNING:
++                continue
++            with open(meta_path, encoding="utf-8") as f:
++                meta = json.load(f)
++        except Exception:
++            continue
++        if not isinstance(meta, dict) or not meta.get("toolUseId"):
++            continue  # internal helper, not launched by an Agent call
++        row = subs.get(sid)
++        if meta.get("finished"):
++            # Only a finish written after the row (re)started counts: a resume restarts the
++            # row a moment before Claude Code rewrites the meta.
++            if row and row.get("status") == "running" and meta_mtime > max(row.get("start") or 0, row.get("resumed") or 0):
++                row.update(status="done", end=meta_mtime)
++        elif now - log_mtime < LIVE_TRANSCRIPT:
++            if row is None and str(meta["toolUseId"]) not in subs:
++                subs[sid] = {"name": str(meta.get("description") or meta.get("agentType") or "subagent"),
++                             "type": str(meta.get("agentType") or ""), "status": "running",
++                             "start": meta_mtime, "end": None}
++            elif row and row.get("status") == "done" and meta_mtime > (row.get("end") or now):
++                # Unfinished meta written after the row ended: the agent was resumed. (A normal
++                # end fires SubagentStop a moment before the finished meta: that one stays done.)
++                row.update(status="running", end=None, resumed=now)
++
++
+ def update(state, agent, event, data):
+     now = time.time()
+     state["agent"] = agent
+@@ -289,6 +333,10 @@ def update(state, agent, event, data):
+                 entry.update(status="done", end=now)
+             if event == "PostToolUseFailure" and call_id in subs and not key:
+                 del subs[call_id]
++    elif event == "SubagentStart" and agent == "claude" and str(data.get("agent_id") or "") in subs:
++        # A finished subagent resumed (SendMessage to it): Claude Code starts it again under
++        # the same agent_id, with no Agent call behind it.
++        subs[str(data["agent_id"])].update(status="running", end=None, resumed=now)
+     elif event == "SubagentStart":
+         sid = str(data.get("agent_id") or data.get("subagent_id") or data.get("id") or f"s{now}")
+         kind = str(data.get("agent_type") or data.get("subagent_type") or "")
+@@ -367,10 +415,14 @@ def update(state, agent, event, data):
+                 if s.get("status") == "running" and not s.get("conv"):
+                     s.update(status="done", end=now)
+ 
++    if agent == "claude" and session and session == state.get("session"):
++        reconcile_claude(subs, data.get("transcript_path"), now)
++
+     pending[:] = [p for p in pending if now - p.get("t", 0) < 120]
+     for sid in [k for k, s in subs.items()
+                 if (s.get("status") == "done" and now - (s.get("end") or now) > KEEP_DONE)
+-                or (s.get("status") == "running" and now - (s.get("start") or now) > KEEP_RUNNING)]:
++                or (s.get("status") == "running"
++                    and now - max(s.get("start") or now, s.get("resumed") or 0) > KEEP_RUNNING)]:
+         del subs[sid]
+ 
+     # --- worktrees ---------------------------------------------------------

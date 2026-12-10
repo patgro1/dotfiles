@@ -4,10 +4,10 @@
 # statusline-command.sh (status line + usage records for the herdr claude-usage mod) to ~/.claude,
 # and merges hook entries (and a statusLine, only if none is set) into ~/.claude/settings.json.
 # Commands use "$HOME" (expanded by the shell Claude Code runs hooks in), so no machine-specific paths are committed.
-# tree-hook.py: https://github.com/treemiddle/herdr-spaces-tree @ 1f75a0d, sha256 below.
+# tree-hook.py: https://github.com/treemiddle/herdr-spaces-tree @ 1f75a0d plus patches/tree-hook-resumed-subagents.patch, sha256 below.
 set -euo pipefail
 
-EXPECTED_SHA=90e299552b8288e57d6dfeefbfa9173a8baa4388cbaf28b2a79c643aa59a9950
+EXPECTED_SHA=78c3a62374940a5f3f93b5d2a0921113bbfb30d8ec8a506a202f5ce21a30c509
 CONFIG_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 SRC=$CONFIG_DIR/claude/hooks/tree-hook.py
 VIEWER=$CONFIG_DIR/claude/hooks/claude-subagent-view.py
