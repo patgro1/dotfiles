@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Tell idle Claude Code agents to carry on, on one machine or on all of them.
+
+Sends a short text (default "continue") plus Enter to every Claude Code terminal herdr-core knows
+that is idle at an empty prompt. Use it after a move (re-docked, network back) or after a plan limit
+reset, when sessions sit idle at "limit reached".
+
+It runs on this computer only and reaches other machines through hc (addresses like "machine/t7"),
+so nothing has to be installed there. Never typed into: agents that are working or blocked, programs
+that are not Claude Code, a Claude whose prompt box is not on screen (a menu or dialog is), and a
+Claude whose prompt already holds text.
+
+  claude-resume --dry-run                 who would get it, everywhere
+  claude-resume --host local              this computer only
+  claude-resume --host my-desktop  one added machine (hc machine ls)
+  claude-resume --text "carry on"         another text
+  claude-resume --only t7                 just that terminal (repeatable)
+
+The text is --text, else $CLAUDE_RESUME_TEXT, else the first line of ~/.config/claude-resume/text,
+else "continue". The herdr buttons (docs/herdr-resume.md) run this script.
+"""
+import argparse
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+DEFAULT_TEXT = "continue"
+TEXT_FILE = os.path.expanduser("~/.config/claude-resume/text")
+LOCAL_NAMES = {"local", "localhost", "this", "this computer"}
+RULE = re.compile(r"^\s*[─━]{10,}")  # the top one may end in a label
+PROMPT = re.compile(r"^\s*[❯>](?:[ \u00a0](.*))?$")
+HINT = re.compile(r'^Try "[^"]*"$')  # a new session's greyed example, not typed text
+SEND_TIMEOUT = 90  # hc holds a send while a person is typing there, up to 60 s
+
+
+def hc(*args, timeout=30):
+    return subprocess.run(["hc", *args], capture_output=True, text=True, timeout=timeout)
+
+
+def default_text():
+    env = os.environ.get("CLAUDE_RESUME_TEXT", "").strip()
+    if env:
+        return env
+    try:
+        with open(TEXT_FILE, encoding="utf-8") as f:
+            line = f.readline().strip()
+            if line:
+                return line
+    except OSError:
+        pass
+    return DEFAULT_TEXT
+
+
+def host_of(address):
+    return address.split("/", 1)[0] if "/" in address else "local"
+
+
+def prompt_state(screen):
+    """'empty', 'draft' or 'none' (no prompt box on screen) for a Claude Code screen.
+
+    The prompt box is the last pair of horizontal rules; the line under the first starts with the
+    prompt mark. Screen text has no colours, so a greyed suggestion counts as a draft, except
+    the 'Try "..."' example of a new session.
+    """
+    lines = screen.splitlines()
+    rules = [i for i, line in enumerate(lines) if RULE.match(line)]
+    if len(rules) < 2:
+        return "none"
+    top, bottom = rules[-2], rules[-1]
+    box = lines[top + 1:bottom]
+    if not box:
+        return "none"
+    first = PROMPT.match(box[0])
+    if not first:
+        return "none"
+    typed = ((first.group(1) or "") + "".join(box[1:])).replace("\u00a0", " ").strip()
+    return "draft" if typed and not HINT.match(typed) else "empty"
+
+
+def inspect(term):
+    """Adds 'action' (send/skip) and 'reason' to one Claude Code terminal."""
+    status = term.get("status")
+    if status not in ("idle", "done"):
+        return dict(term, action="skip", reason=status or "no status yet")
+    try:
+        r = hc("read", term["address"], "--lines", "0")
+    except subprocess.TimeoutExpired:
+        return dict(term, action="skip", reason="screen not readable (timeout)")
+    if r.returncode != 0:
+        return dict(term, action="skip", reason="screen not readable")
+    state = prompt_state(r.stdout)
+    if state == "draft":
+        return dict(term, action="skip", reason="prompt holds unsent text")
+    if state == "none":
+        return dict(term, action="skip", reason="no prompt on screen")
+    return dict(term, action="send", reason=status)
+
+
+def send(term, text):
+    """Types the text and Enter, unless the agent stopped being idle since the listing."""
+    addr = term["address"]
+    # Sent as a person would type it: from inside an hc terminal, hc would wrap the text in
+    # <hc from="tN"> tags and the agent would take it for another agent's message.
+    env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
+    try:
+        now = hc("get", "--json", addr)
+        status = (json.loads(now.stdout).get("status") or {}).get("state") if now.returncode == 0 else None
+        if status not in ("idle", "done"):
+            return dict(term, action="skip", reason=f"{status or 'gone'} by the time of sending")
+        # The core checks "--if idle" at delivery. It has no such check for "done" (finished, not
+        # looked at yet), so there the status read just above is the guard. Either way hc refuses
+        # a blocked agent and holds the send while a person is typing in that terminal.
+        guard = ["--if", "idle"] if status == "idle" else []
+        r = subprocess.run(["hc", "send", "--json", *guard, addr, text], capture_output=True,
+                           text=True, timeout=SEND_TIMEOUT, env=env)
+    except subprocess.TimeoutExpired:
+        return dict(term, action="failed", reason="hc timed out")
+    if r.returncode != 0:
+        try:
+            err = json.loads(r.stdout or r.stderr)["error"]
+            if err.get("kind") == "status_mismatch":
+                return dict(term, action="skip", reason=err["message"])
+            why = err.get("message", "")
+        except (ValueError, KeyError, TypeError):
+            why = (r.stderr or r.stdout).strip()[-160:]
+        return dict(term, action="failed", reason=why or f"hc send exit {r.returncode}")
+    return dict(term, action="sent")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Send a text plus Enter to idle Claude Code agents.")
+    ap.add_argument("--host", default="all",
+                    help='a machine from "hc machine ls", "local" for this computer, or "all" (default)')
+    ap.add_argument("--text", default=None, help=f'what to send (default: "{DEFAULT_TEXT}")')
+    ap.add_argument("--only", action="append", metavar="ADDRESS", default=[],
+                    help="limit to this terminal address (repeatable), e.g. t7 or machine/t7")
+    ap.add_argument("--dry-run", action="store_true", help="only list who would receive the text")
+    ap.add_argument("--json", action="store_true", help="machine output")
+    args = ap.parse_args()
+
+    text = args.text if args.text is not None else default_text()
+    if not text.strip() or "\n" in text or "\r" in text:
+        sys.exit("claude-resume: the text must be one non-empty line")
+
+    try:
+        r = hc("ls", "--json")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f"claude-resume: hc ls failed: {e}")
+    if r.returncode != 0:
+        sys.exit(f"claude-resume: hc ls failed: {r.stderr.strip()}")
+    listing = json.loads(r.stdout)
+    machines = {m["name"]: m.get("state") for m in listing.get("machines", [])}
+
+    host = args.host.strip()
+    if host.lower() in LOCAL_NAMES or host == socket.gethostname():
+        host = "local"
+    elif host.lower() == "all":
+        host = "all"
+    elif host not in machines:
+        known = ", ".join(["local", *machines]) or "local"
+        sys.exit(f"claude-resume: no machine named {args.host!r} (known: {known})")
+
+    unreachable = sorted(name for name, state in machines.items()
+                         if state != "connected" and host in ("all", name))
+    claudes = [
+        {"address": t["address"], "host": host_of(t["address"]), "status": t.get("status"),
+         "where": t.get("where") or t.get("name") or t.get("cwd") or ""}
+        for t in listing.get("terminals", [])
+        if t.get("state") == "live" and t.get("agent") == "claude-code"
+        and host in ("all", host_of(t["address"]))
+        and (not args.only or t["address"] in args.only)
+    ]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        rows = list(pool.map(inspect, claudes))
+        if not args.dry_run:
+            rows = list(pool.map(lambda t: send(t, text) if t["action"] == "send" else t, rows))
+
+    done = "send" if args.dry_run else "sent"
+    out = {"host": host, "text": text, "dry_run": args.dry_run, "unreachable": unreachable,
+           "targets": [t for t in rows if t["action"] == done],
+           "skipped": [t for t in rows if t["action"] == "skip"],
+           "failed": [t for t in rows if t["action"] == "failed"]}
+    if args.json:
+        print(json.dumps(out))
+    else:
+        verb = "would send" if args.dry_run else "sent"
+        where = "all machines" if host == "all" else "this computer" if host == "local" else host
+        print(f'{verb} "{text}" to {len(out["targets"])} idle Claude agent(s) on {where}')
+        for t in out["targets"]:
+            print(f'  {t["address"]:<26} {t["where"]}')
+        for t in out["failed"]:
+            print(f'  {t["address"]:<26} FAILED: {t["reason"]}')
+        for t in out["skipped"]:
+            print(f'  {t["address"]:<26} skipped: {t["reason"]}')
+        for name in unreachable:
+            print(f"  {name}: not connected ({machines[name]}), its agents are not listed")
+    sys.exit(1 if out["failed"] else 0)
+
+
+if __name__ == "__main__":
+    main()
