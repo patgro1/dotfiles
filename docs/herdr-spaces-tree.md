@@ -71,7 +71,7 @@ the local patch below), `install_scripts/install_claude_hooks.sh`.
 ```bash
 cd ~/dotfiles   # wherever this repo lives
 sha256sum config/claude/hooks/tree-hook.py
-# must be 90e299552b8288e57d6dfeefbfa9173a8baa4388cbaf28b2a79c643aa59a9950
+# must be 78c3a62374940a5f3f93b5d2a0921113bbfb30d8ec8a506a202f5ce21a30c509 (pinned 1f75a0d + local patch, below)
 bash install_scripts/install_claude_hooks.sh
 ```
 
@@ -86,6 +86,34 @@ runs Claude subagents.
 `$HOME` expansion in hook commands is verified on Linux (2026-12-09, herdr-app 0.1.21, layout `main-tree`): a
 subagent showed up nested under its parent after a session restart. Contingency only: if rows never appear, use `~` or
 an `sh -c` wrapper in the command.
+
+## Local patch: resumed subagents and self-healing rows
+
+`install_scripts/patches/tree-hook-resumed-subagents.patch`, against `1f75a0d`'s `mods/spaces-tree/hooks/tree-hook.py`
+(already applied to `config/claude/hooks/tree-hook.py`; the installer's sha256 is the patched file's).
+
+Bug (found 2026-12-10): a subagent that hands back and is then resumed with `SendMessage` keeps running, but its row
+showed done and vanished 15 minutes later. Claude Code (probed on 2.1.341) fires `SubagentStop` at the hand-back, then
+on resume a second `SubagentStart` with the same `agent_id` and no Agent call behind it. Upstream treats such a start
+as an internal helper and ignores it. It was not a hook race: the `flock` covers the whole read-modify-write, and 24
+concurrent launches lose no row.
+
+The patch:
+
+- A `SubagentStart` for an agent id already in the state turns its row back to running.
+- On every Claude hook event, rows are reconciled with `<session>/subagents/agent-<id>.meta.json` (only agents with a
+  `toolUseId`, so internal helpers stay hidden). An unfinished agent whose transcript grew in the last 10 minutes gets
+  a running row if it has none. A done row whose unfinished meta was rewritten after the row ended comes back. A
+  running row whose meta says `finished` (written after the row started) ends. Missed or dropped events heal on the
+  next event in that session.
+
+Re-pin: copy upstream's `hooks/tree-hook.py` over `config/claude/hooks/tree-hook.py`, then
+`(cd config/claude/hooks && patch -p1 < ../../../install_scripts/patches/tree-hook-resumed-subagents.patch)`, update
+`EXPECTED_SHA`, and run the reproduction:
+
+```bash
+python3 install_scripts/tests/test_tree_hook.py   # fires the hook against a scratch HOME
+```
 
 ## Caveats
 
