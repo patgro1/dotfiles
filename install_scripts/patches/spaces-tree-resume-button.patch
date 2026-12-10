@@ -1,0 +1,24 @@
+--- a/mods/spaces-tree/main.js
++++ b/mods/spaces-tree/main.js
+@@ -772,6 +772,9 @@
+       const rebuilt = this.rebuilt(machine) || !!repair;
+       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
+       const folded = this.folded.has(m);
++      // Idle Claude Code agents on this machine, for the resume button (dotfiles: docs/herdr-resume.md).
++      const resumable = terminals().filter(x => x.state === "live" && (x.agent ?? x.report?.app) === "claude-code"
++        && (x.status === "idle" || x.status === "done") && (x.address.includes("/") ? x.address.split("/")[0] : null) === m).length;
+       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
+       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
+       const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
+@@ -799,6 +802,11 @@
+               .child(repair?.busy ? "Connecting…" : "Connect"))))
+           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
++          .when(connected && resumable > 0, el => el.child(h_flex().id(`machine-resume-${m ?? "local"}`).flex_none().gap(3).px(4).rounded(4).items_center()
++            .hover(s => s.bg(t.hover).text_color(t.foreground))
++            .tooltip(`Tell the ${resumable} idle Claude agent${resumable === 1 ? "" : "s"} here to continue (asks first)`)
++            .on_click((_e, cx) => { cx.stop_propagation(); run(`claude-usage.resume@${m ?? "local"}`); })
++            .child(div().text_color(t.ansi2).child("▶")).child(`${resumable}`)))
+           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
+           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
