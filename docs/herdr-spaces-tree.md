@@ -183,6 +183,16 @@ bash $D/install_scripts/install_claude_hooks.sh   # puts the viewer in ~/.claude
 herdr-app check mods/spaces-tree
 ```
 
+A second patch, `install_scripts/patches/spaces-tree-resume-button.patch`, adds the `▶ N` resume button to each machine
+header (see [herdr-resume.md](herdr-resume.md)). Apply it the same way, after the one above; it also applies to a
+pristine pinned `main.js` on its own. It needs the `claude-usage` mod in the layout.
+
+```bash
+(cd $H && patch -p1 --dry-run < $D/install_scripts/patches/spaces-tree-resume-button.patch \
+       && patch -p1 < $D/install_scripts/patches/spaces-tree-resume-button.patch)
+herdr-app check mods/spaces-tree
+```
+
 The patch paths are `mods/spaces-tree/main.js`, relative to `~/.config/herdr-app`. Mods hot-reload, so no restart is
 needed. To undo, restore the pristine `main.js` (re-copy from the pin, or `patch -p1 -R` with the same file).
 
