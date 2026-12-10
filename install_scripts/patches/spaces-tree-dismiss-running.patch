@@ -1,0 +1,22 @@
+--- a/mods/spaces-tree/main.js
++++ b/mods/spaces-tree/main.js
+@@ -994,7 +994,7 @@
+     const on = p.terminal?.includes("/") ? p.terminal.slice(0, p.terminal.lastIndexOf("/")) : null;
+     const now = Date.now();
+     const subs = Object.entries(br?.subagents ?? {})
+-      .filter(([sid, s]) => s.status === "running" || (now - (s.end ?? 0) * 1000 < SHOW_DONE_MS && !this.hidden.has(`${p.terminal}:${sid}`)))
++      .filter(([sid, s]) => !this.hidden.has(`${p.terminal}:${sid}`) && (s.status === "running" || now - (s.end ?? 0) * 1000 < SHOW_DONE_MS))
+       .sort(([, a], [, b]) => (a.start ?? 0) - (b.start ?? 0));
+     for (const [sid, s] of subs) {
+       const running = s.status === "running";
+@@ -1019,7 +1019,9 @@
+         changes: view,
+         buttons: [
+           ...(log && view ? [this.kidButton(t, `space-hsub-f-${p.terminal}-${sid}`, "git-compare", "Files it changed", (cx) => this.showChanges(view, cx))] : []),
+-          ...(running ? [] : [this.kidButton(t, `space-hsub-x-${p.terminal}-${sid}`, "x", "Hide", (cx) => this.hideSub(`${p.terminal}:${sid}`, cx))]),
++          // On a running row too, for one whose end never got reported (dotfiles: docs/herdr-spaces-tree.md).
++          this.kidButton(t, `space-hsub-x-${p.terminal}-${sid}`, "x", running ? "Hide this row (does not stop the subagent)" : "Hide",
++            (cx) => this.hideSub(`${p.terminal}:${sid}`, cx)),
+         ],
+       }));
+     }

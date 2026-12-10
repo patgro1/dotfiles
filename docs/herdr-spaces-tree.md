@@ -272,3 +272,14 @@ Status: the local path is tested; the remote path is untested until the first li
 6. Failure cases: viewer absent (message shows, then the pane gets focused), machine asleep (click falls back to
    pane focus, no hang).
 7. Re-check a local click.
+
+## Local patch: hide a running subagent row
+
+`install_scripts/patches/spaces-tree-dismiss-running.patch` puts the hover x on "running" subagent rows too, for a
+ghost whose end never got reported. It only hides the row ("does not stop the subagent"), and the row stays hidden
+when it updates or finishes. Apply on top of the two patches above (app reloads the mod by itself):
+
+```bash
+cd ~/.config/herdr-app && patch -p1 < ~/dotfiles/install_scripts/patches/spaces-tree-dismiss-running.patch
+node --test ~/dotfiles/install_scripts/tests/spaces_tree_dismiss.test.mjs
+```
