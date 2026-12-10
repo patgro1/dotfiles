@@ -1,41 +1,35 @@
 # herdr-app: tell idle Claude agents to resume
 
-One click, key or command sends `continue` plus Enter to every idle Claude Code agent, on one machine or on all of
-them. For after a move (re-docked, network back) and after a plan limit reset, when sessions sit idle at "limit
-reached". Tested 2026-12-10 on herdr-app 0.1.21, core 0.1.23, Claude Code 2.1.341, Linux, layout `my-main-tree`.
+A click sends `continue` plus Enter to idle Claude Code agents. For after a move (re-docked, network back) and after a
+plan limit reset, when sessions sit idle at "limit reached".
 
-## Where
+## The two buttons
 
-| What | Where | Acts on |
-|---|---|---|
-| `▶ N` on a machine header | sidebar tree, next to the `+` of "This computer" and of each added machine | that machine's idle Claude agents |
-| `▶ N` in the CLAUDE USAGE header | bottom of the sidebar | every machine |
-| `ctrl-shift-r` | `keys.json`, `claude-usage.resume` | every machine |
-| Command palette | "Resume idle Claude agents (all machines)" | every machine |
-| `auto` in the CLAUDE USAGE header | also the palette's "Resume Claude agents at limit reset: on/off" | every machine, once, at the reset |
-| `~/.local/scripts/claude-resume` | a shell | `--host <name>`, default all |
+Both are in the spaces-tree sidebar.
 
-`N` is the number of idle Claude agents; a button is hidden when there are none. Every button, the key and the palette
-entry first open the `confirm` dialog with the number of agents, the text and who gets it. Enter or Confirm sends, Esc
-cancels. A toast then says how many received it. With nobody to send to, there is only a toast.
+| Button | Where | Acts on | Asks first |
+|---|---|---|---|
+| `▶` | each Claude agent's row: under its space, `hc run` sub-agent rows, "Needs you" | that session only | no |
+| `▶ N` | each machine's header ("This computer" and each added machine) | that machine's N idle Claude agents | yes |
 
-`auto` is off by default. Armed, it shows the time (`auto 18:40`) and, a minute after that time, sends to every
-machine without asking, then turns itself off. It waits for the reset of the window that is used up (99 % or more;
-the later one if both are), else for the 5 h reset. The time comes from `~/.local/state/claude-usage/plan.json` when
-it is armed. Herdr must be running at that time; the armed time is kept in `shared.json`, so a restart keeps it.
+A button shows only for a live Claude Code terminal that is `idle` or `done`. Clicking a row's `▶` does not also focus
+the row. A toast says what happened; when the agent was left alone, it says why (for example "prompt holds unsent
+text"). The machine button opens the `confirm` dialog with the count, the text and who gets it: Enter sends, Esc cancels.
+
+There is no all-machines button, key or automatic send.
 
 ## What is sent, and to whom
 
 The script `config/dot_local/scripts/claude-resume` (at `~/.local/scripts/claude-resume` through the dotfiles links)
-does the work; the mods only call it.
+does the work; the buttons only call it.
 
 ```bash
 claude-resume --dry-run                  # who would get it, on every machine
 claude-resume --host local               # this computer only
 claude-resume --host my-desktop   # one machine from `hc machine ls`
+claude-resume --only t7 --dry-run        # just one terminal (repeatable), also machine/t7
 claude-resume --text "carry on"          # another text
-claude-resume --only t7 --dry-run        # just one terminal (repeatable)
-claude-resume --json                     # machine output, what the mod reads
+claude-resume --json                     # machine output, what the buttons read
 ```
 
 The text is `--text`, else `$CLAUDE_RESUME_TEXT`, else the first line of `~/.config/claude-resume/text`, else
@@ -51,7 +45,8 @@ It takes `hc ls`, keeps the live terminals whose agent is `claude-code`, and sen
 
 Just before typing it reads the status again. An `idle` agent is sent to with `hc send --if idle`, which the core
 checks at delivery. The core has no such check for `done`, so there the second read is the guard. `hc send` itself
-refuses a blocked agent and holds the text while a person is typing in that terminal (up to 60 s).
+refuses a blocked agent and holds the text while a person is typing in that terminal (up to 60 s). `--force` is never
+used.
 
 The text arrives as if typed. Run from inside a herdr terminal, plain `hc send` wraps it in `<hc from="tN">` tags and
 the agent takes it for another agent's message, so the script drops `HC_TERMINAL_ID` for the send.
@@ -62,30 +57,27 @@ agents are not listed.
 ## Other machines
 
 Everything runs on this computer. herdr-core lists an added machine's terminals as `machine/tN`, and `hc read` and
-`hc send` reach them over the machine's existing link. Nothing is installed on the other machine, and the script does
-not need to exist there. `--host` takes the name from `hc machine ls`; `local` is this computer.
+`hc send` reach them over the machine's existing link. Nothing is installed on the other machine.
 
 ## Limits
 
 - Unsent text is found by reading the screen, which has no colours. A greyed suggestion in the prompt therefore
-  counts as text and that agent is skipped (shown as "prompt holds unsent text"). The `Try "..."` example of a new
-  session is recognised and does not count.
+  counts as text and that agent is skipped. The `Try "..."` example of a new session is recognised and does not count.
 - A `done` agent that starts working in the few milliseconds between the status read and the send still gets the
   text; Claude queues it.
-- The count on a button is the idle Claude agents. The dialog's count is the exact one, after the prompt checks.
-- The key, the palette entries and the machine buttons are commands of the `claude-usage` mod, so they need a layout
-  that shows it (`my-main-tree`).
-- `auto` was tested for arming and disarming. Its send at the reset time runs the same code as the buttons but has
-  not been watched through a real reset.
+- The `N` on a machine header is the idle Claude agents. The dialog's count is the exact one, after the prompt checks.
+- The tree draws machine headers only when at least one added machine is known, and hides their buttons when the
+  sidebar is collapsed to its rail.
 
-## Files
+## Files and tests
 
 - `config/dot_local/scripts/claude-resume`: the script.
-- `config/dot_config/herdr-app/mods/claude-usage/`: the commands (`resume`, `resume@<machine>`, `send@<host>`,
-  `at-reset`), the all-machines button, `auto`, the palette entries.
-- `install_scripts/patches/spaces-tree-resume-button.patch`: the machine-header button, a call to
-  `claude-usage.resume@<machine>`. See [herdr-spaces-tree.md](herdr-spaces-tree.md) for how to apply it.
-- `config/dot_config/herdr-app/keys.json`: `ctrl-shift-r`.
+- `config/dot_config/herdr-app/mods/spaces-tree/resume.js`: what the buttons do. Copied into the installed
+  `spaces-tree` mod, so no other mod or layout block is needed.
+- `install_scripts/patches/spaces-tree-resume-button.patch`: the buttons in the third-party `main.js`. See
+  [herdr-spaces-tree.md](herdr-spaces-tree.md) for how to apply it.
 
-The machine header was chosen over a row in the Agents panel: the tree already has one header per machine, so the
-`agents-drag-n-drop` mod needed no change.
+```bash
+python3 -m unittest discover -s install_scripts/tests            # claude-resume, against a fake hc
+node --test install_scripts/tests/spaces_tree_resume.test.mjs    # resume.js, with herdr stubbed
+```
