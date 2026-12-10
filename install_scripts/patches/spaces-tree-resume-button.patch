@@ -1,24 +1,94 @@
 --- a/mods/spaces-tree/main.js
 +++ b/mods/spaces-tree/main.js
-@@ -772,6 +772,9 @@
+@@ -9,6 +9,7 @@
+ import { View, div, svg, image } from "gpui-kit";
+ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+ import { spaces, machines, panes, agents, focused, terminals, readTextFile, home, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
++import { resumable, hostOf, resumeOne, askHost, listen } from "./resume.js";
+ 
+ const OPEN_KEY = "spaces-tree.open";
+ const AUTO_KEY = "spaces-tree.auto"; // "1": the shown space unfolds by itself, the one left folds
+@@ -186,6 +187,7 @@
+     this.dragKid = null; // { terminal, space, machine, label } while a terminal row is dragged
+     this.dropOver = null;
+     this.watchBridge(cx);
++    listen(cx);
+     cx.timer.every(5000, (cx) => cx.spawn(async (cx) => {
+       await this.loadBridge();
+       await this.refreshWorktreeGit();
+@@ -772,6 +774,8 @@
        const rebuilt = this.rebuilt(machine) || !!repair;
        const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
        const folded = this.folded.has(m);
-+      // Idle Claude Code agents on this machine, for the resume button (dotfiles: docs/herdr-resume.md).
-+      const resumable = terminals().filter(x => x.state === "live" && (x.agent ?? x.report?.app) === "claude-code"
-+        && (x.status === "idle" || x.status === "done") && (x.address.includes("/") ? x.address.split("/")[0] : null) === m).length;
++      // Idle Claude Code agents on this machine, for its resume button (dotfiles: docs/herdr-resume.md).
++      const idle = this.terms.filter(x => resumable(x) && hostOf(x.address) === (m ?? "local")).length;
        const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
        const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
        const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
-@@ -799,6 +802,11 @@
+@@ -799,6 +803,11 @@
                .child(repair?.busy ? "Connecting…" : "Connect"))))
            .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
              .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-+          .when(connected && resumable > 0, el => el.child(h_flex().id(`machine-resume-${m ?? "local"}`).flex_none().gap(3).px(4).rounded(4).items_center()
++          .when(connected && idle > 0, el => el.child(h_flex().id(`machine-resume-${m ?? "local"}`).flex_none().gap(3).px(4).rounded(4).items_center()
 +            .hover(s => s.bg(t.hover).text_color(t.foreground))
-+            .tooltip(`Tell the ${resumable} idle Claude agent${resumable === 1 ? "" : "s"} here to continue (asks first)`)
-+            .on_click((_e, cx) => { cx.stop_propagation(); run(`claude-usage.resume@${m ?? "local"}`); })
-+            .child(div().text_color(t.ansi2).child("▶")).child(`${resumable}`)))
++            .tooltip(`Tell the ${idle} idle Claude agent${idle === 1 ? "" : "s"} here to continue (asks first)`)
++            .on_click((_e, cx) => { cx.stop_propagation(); askHost(m ?? "local"); })
++            .child(div().text_color(t.ansi2).child("▶")).child(`${idle}`)))
            .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
            .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
        const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
+@@ -899,6 +908,28 @@
+       .child(svg(`mods/workspace-chrome/${icon}.svg`).size(12));
+   }
+ 
++  // ▶ on one Claude agent's row: tell just that one to continue. Nothing unless it is live and idle
++  // or done. Its click doesn't also focus the row.
++  resumeButton(t, id, terminal) {
++    const x = this.terms.find((x) => x.address === terminal);
++    if (!x || !resumable(x)) return [];
++    return [div()
++      .id(id)
++      .size(18)
++      .flex_none()
++      .flex()
++      .items_center()
++      .justify_center()
++      .rounded(4)
++      .text_size(10)
++      .text_color(t.ansi2)
++      .cursor_pointer()
++      .hover((s) => s.bg(t.hover))
++      .tooltip("Tell this Claude agent to continue")
++      .on_click((_e, cx) => { cx.stop_propagation(); resumeOne(terminal); })
++      .child("▶")];
++  }
++
+   toggle(id, cx) {
+     this.open.has(id) ? this.open.delete(id) : this.open.add(id);
+     localStorage.setItem(OPEN_KEY, JSON.stringify([...this.open]));
+@@ -954,6 +985,7 @@
+         right: status ? glyph(status) : null,
+         rightColor: status ? tone(t, status) : null,
+         tip: "Sub-agent (hc run)",
++        extra: this.resumeButton(t, `space-sub-go-${x.address}`, x.address),
+         onClick: () => run("agent.focus", { terminal: x.address }),
+         buttons: [this.kidButton(t, `space-sub-x-${x.address}`, "x", "Kill", () => run("terminal.kill", { terminal: x.address }))],
+       }));
+@@ -1059,6 +1091,7 @@
+         .child(programIcon(p.program, 13, on ? t.foreground : t.muted))
+         .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(label))
+         .when(manyTabs && Boolean(tab?.named) && Boolean(tab?.name), (el) => el.child(div().flex_none().max_w(70).truncate().text_size(11).text_color(t.dim).child(tab.name)))
++        .children(this.resumeButton(t, `space-kid-go-${p.pane}`, p.terminal))
+         .when(this.hoverKid === p.pane, (el) => el
+           .child(this.kidButton(t, `space-kid-rn-${p.pane}`, "square-pen", "Rename", () => run("pane.rename", { pane: p.pane })))
+           .child(this.kidButton(t, `space-kid-x-${p.pane}`, "x", "Close", () => run("pane.close", { pane: p.pane }))))
+@@ -1228,7 +1261,8 @@
+           .child(programIcon(a.program, 13, t.muted))
+           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(label))
+           .child(div().flex_none().max_w(90).truncate().text_size(11).text_color(t.dim).child(space?.name ?? a.space_name ?? ""))
+-          .child(div().flex_none().text_size(11).text_color(t.dim).child(this.since[a.address] ? duration(Date.now() - this.since[a.address].at) : ""));
++          .child(div().flex_none().text_size(11).text_color(t.dim).child(this.since[a.address] ? duration(Date.now() - this.since[a.address].at) : ""))
++          .children(this.resumeButton(t, `attn-go-${a.address}`, a.address));
+       }))
+       .when(more > 0, (el) => el.child(div().h(20).px(8).text_size(11).text_color(t.dim).child(`+${more} more`)))
+       .child(div().h(1).mx(8).mt(4).bg(t.border));

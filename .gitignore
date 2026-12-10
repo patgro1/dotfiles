@@ -46,6 +46,9 @@ config/dot_config/herdr-app/mods/*
 config/dot_config/herdr-app/mods/claude-usage/*
 !config/dot_config/herdr-app/mods/claude-usage/main.js
 !config/dot_config/herdr-app/mods/claude-usage/mod.json
+!config/dot_config/herdr-app/mods/spaces-tree/
+config/dot_config/herdr-app/mods/spaces-tree/*
+!config/dot_config/herdr-app/mods/spaces-tree/resume.js
 
 # machine-specific, created by herdr session-restore save.sh enable
 config/dot_config/systemd/user/herdr-session-save.service

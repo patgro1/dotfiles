@@ -1,8 +1,1 @@
-{
-  "place": "none",
-  "title": "Claude usage",
-  "palette": [
-    { "title": "Resume idle Claude agents (all machines)", "command": "claude-usage.resume", "group": "Claude", "words": "continue limit reset" },
-    { "title": "Resume Claude agents at limit reset: on/off", "command": "claude-usage.at-reset", "group": "Claude", "words": "continue auto" }
-  ]
-}
+{ "place": "none", "title": "Claude usage" }

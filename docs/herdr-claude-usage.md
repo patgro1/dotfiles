@@ -10,8 +10,6 @@ A `claude-usage` block at the bottom of the `my-main-tree` sidebar (above Settin
   pane/tab/space name), model, context window %, session cost. The focused terminal's row is highlighted; a click
   focuses that agent. The header sums the live sessions: `7 live · $550`. The list scrolls past about 7 rows.
 - When the sidebar is collapsed to its rail, just the 5 h and 7 d percentages.
-- In the header, `▶ N` tells the N idle Claude agents on every machine to continue, and `auto` does it once when the
-  plan limit resets. See [herdr-resume.md](herdr-resume.md).
 
 Tested 2026-12-10 on herdr-app 0.1.21, Claude Code 2.1.341, Linux.
 
