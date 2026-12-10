@@ -7,7 +7,7 @@
 # tree-hook.py: https://github.com/treemiddle/herdr-spaces-tree @ 1f75a0d plus patches/tree-hook-resumed-subagents.patch, sha256 below.
 set -euo pipefail
 
-EXPECTED_SHA=a7882a617996c829cb8e16caa367873c75932ecbb1999937689136b3f7fb3eb6
+EXPECTED_SHA=86bf9acf40df678bd50b6f01d7d1bc9754d37e3a01ead6254311d28628fd02b6
 CONFIG_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 SRC=$CONFIG_DIR/claude/hooks/tree-hook.py
 VIEWER=$CONFIG_DIR/claude/hooks/claude-subagent-view.py
@@ -41,7 +41,9 @@ before = json.dumps(data, sort_keys=True)
 hooks = data.setdefault("hooks", {})
 
 wanted = [("SessionStart", None), ("PreToolUse", "Agent|Task"), ("SubagentStart", None),
-          ("SubagentStop", None), ("PostToolUse", "Agent|Task"), ("PostToolUseFailure", "Agent|Task")]
+          ("SubagentStop", None), ("PostToolUse", "Agent|Task"), ("PostToolUseFailure", "Agent|Task"),
+          # these end rows whose SubagentStop never comes
+          ("PostToolUse", "TaskStop"), ("PostToolUseFailure", "TaskStop"), ("Stop", None), ("StopFailure", None)]
 for event, matcher in wanted:
     entries = hooks.setdefault(event, [])
     existing = [h for e in entries if e.get("matcher") == matcher
