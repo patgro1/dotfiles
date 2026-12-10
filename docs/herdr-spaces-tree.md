@@ -144,7 +144,8 @@ rather than upstream's `main-tree`. Done 2026-12-09 on herdr-app 0.1.21.
   herdr-app do layout.switch '{"name":"my-main-tree"}'
   ```
 
-  It makes two changes: the `spaces` block shows `spaces-tree`, and the `panel-body` stack gets a `tree-changes` child.
+  It makes three changes: the `spaces` block shows `spaces-tree`, the `panel-body` stack gets a `tree-changes` child,
+  and the sidebar gets a `claude-usage` block above its footer (see [herdr-claude-usage.md](herdr-claude-usage.md)).
   spaces-tree opens that child by these ids. It also copies `my-main`'s theme pick from `.state` onto the new
   layout's root, `{light: paper, dark: gruvbox-material}`, so gruvbox stays. The `agents-drag-n-drop` agents list,
   pane header and terminal menu, the Resume sessions button and the Changes/Files panels are all kept. Re-run it
