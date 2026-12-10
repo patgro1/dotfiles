@@ -27,6 +27,10 @@ KEEP_FILES = 300
 KEEP_DONE = 15 * 60  # forget finished subagents after this many seconds
 KEEP_RUNNING = 6 * 3600  # and "running" ones that never reported an end
 LIVE_TRANSCRIPT = 10 * 60  # Claude: an unfinished subagent whose transcript grew this recently is running
+QUIET = 2 * 60  # Claude: a row missing from the session's running tasks ends once its transcript is this old
+OVER = {"completed", "failed", "killed", "stopped"}  # background task statuses
+# How a transcript records the id of a background shell, monitor or subagent that its agent started.
+STARTED = rb'(?:backgroundTaskId\\?"\s*:\s*\\?"|with ID: |Monitor started \(task |agentId: |"agentId"\s*:\s*")%s(?![A-Za-z0-9])'
 
 
 def reply(agent, event):
@@ -239,23 +243,76 @@ def claude_meta(transcript, sid):
     return meta if isinstance(meta, dict) and meta.get("toolUseId") else None
 
 
-def waits_on_own_work(sid, data):
-    """SubagentStop's background_tasks lists every running task of the session (the parent's
-    shells, sibling subagents...). Count only those the subagent's own transcript names."""
+def live_tasks(data):
+    """Ids in a Stop/SubagentStop's background_tasks: everything of the session still in flight."""
     tasks = data.get("background_tasks")
-    path = data.get("agent_transcript_path")
-    if not isinstance(tasks, list) or not isinstance(path, str):
-        return False
-    ids = [str(t.get("id")) for t in tasks if isinstance(t, dict) and t.get("status") == "running"
-           and t.get("id") and str(t.get("id")) != sid]
-    if not ids:
-        return False
+    return {str(t.get("id")) for t in tasks if isinstance(t, dict) and t.get("id") and t.get("status") not in OVER}
+
+
+def started_by(log_path, ids):
+    """Those of ids that the transcript at log_path shows its agent starting."""
     try:
-        with open(path, "rb") as f:
+        with open(log_path, "rb") as f:
             log = f.read()
-    except OSError:
-        return False
-    return any(i.encode() in log for i in ids)
+    except (OSError, TypeError):
+        return []
+    return sorted(i for i in ids if re.search(STARTED % re.escape(i.encode()), log))
+
+
+def waits_on_own_work(sid, data):
+    """The running tasks this subagent started itself. SubagentStop's background_tasks lists
+    those of the whole session (the parent's shells, sibling subagents...)."""
+    if not isinstance(data.get("background_tasks"), list):
+        return []
+    return started_by(data.get("agent_transcript_path"), live_tasks(data) - {sid})
+
+
+def end_row(row, now):
+    row.update(status="done", end=now)
+    row.pop("waiting", None)
+    row.pop("waiting_on", None)
+
+
+def sweep_claude(subs, event, data, now):
+    """End rows whose stop never came, using the session's list of tasks in flight. TaskStop,
+    an API error (usage limit, login) or a rejected Agent call end a subagent without a
+    SubagentStop, and a forked or restarted session leaves rows behind with no files to check."""
+    if not isinstance(data.get("background_tasks"), list):
+        return
+    live = live_tasks(data)
+    transcript = data.get("transcript_path")
+    if not isinstance(transcript, str) or not transcript.endswith(".jsonl"):
+        return
+    for sid, row in list(subs.items()):
+        if row.get("status") != "running" or sid in live:
+            continue
+        log = os.path.join(transcript[:-6], "subagents", f"agent-{sid}.jsonl")
+        if row.get("waiting"):
+            # Over once nothing it waits for is in flight. (If that work just reported, the
+            # SubagentStart that follows turns the row back to running.)
+            own = row.get("waiting_on")
+            if own is None:
+                own = started_by(log, live)
+            if not live.intersection(own):
+                end_row(row, now)
+        elif event == "Stop":
+            # Only at the end of the main agent's turn: no foreground subagent of its own can
+            # be running then, and those are not listed as background tasks.
+            if sid.startswith("toolu_"):
+                # Every launch that happened has its agent id by now: this one never did.
+                if not row.get("parent"):
+                    del subs[sid]
+                continue
+            if now - max(row.get("start") or 0, row.get("resumed") or 0) < QUIET:
+                continue
+            try:
+                if now - os.stat(log).st_mtime < QUIET:
+                    continue
+            except OSError:
+                pass  # no transcript in this session at all
+            if (claude_meta(transcript, sid) or {}).get("parentAgentId") in live:
+                continue  # possibly a foreground child of a subagent that still runs
+            end_row(row, now)
 
 
 def reconcile_claude(subs, transcript, now):
@@ -344,6 +401,12 @@ def update(state, agent, event, data):
             subs.clear()
             pending.clear()
         state["session"] = session
+    if agent == "claude" and event == "SessionStart" and data.get("source") in ("resume", "fork"):
+        # Subagents don't outlive the session they ran in: none of these will report a stop.
+        pending.clear()
+        for s in subs.values():
+            if s.get("status") == "running":
+                end_row(s, now)
 
     # --- subagents ---------------------------------------------------------
     call_id = str(data.get("tool_use_id") or "")
@@ -354,10 +417,23 @@ def update(state, agent, event, data):
         # Shown from the call on: some subagents (web-fetch) never report SubagentStart/Stop.
         if call_id:
             subs[call_id] = {"name": desc, "type": kind, "status": "running", "start": now, "end": None}
+            if agent == "claude" and data.get("agent_id"):
+                subs[call_id]["parent"] = str(data["agent_id"])
     elif agent == "claude" and event in ("PostToolUse", "PostToolUseFailure") and tool in SUBAGENT_TOOLS:
         resp = data.get("tool_response")
         resp = resp if isinstance(resp, dict) else {}
-        if resp.get("status") != "async_launched":
+        if resp.get("status") == "async_launched" and resp.get("agentId"):
+            # The one event that ties the call to its agent id. Parallel launches can start
+            # in any order, so SubagentStart may have given the row another call's name.
+            pending[:] = [p for p in pending if p.get("call") != call_id]
+            key = str(resp["agentId"])
+            early = subs.pop(call_id, None)
+            row = subs.get(key) or early or {"status": "running", "start": now, "end": None}
+            if isinstance(tin, dict) and tin.get("description"):
+                row.update(name=tin["description"], type=tin.get("subagent_type") or row.get("type") or "")
+            if row.get("name"):
+                subs[key] = row
+        elif resp.get("status") != "async_launched":
             # Finished in the foreground, or refused: end its row, whether SubagentStart named it or not.
             pending[:] = [p for p in pending if p.get("call") != call_id]
             key = str(resp.get("agentId") or "")
@@ -366,19 +442,39 @@ def update(state, agent, event, data):
                 entry.update(status="done", end=now)
             if event == "PostToolUseFailure" and call_id in subs and not key:
                 del subs[call_id]
+    elif agent == "claude" and event in ("PostToolUse", "PostToolUseFailure") and tool == "TaskStop" and isinstance(tin, dict):
+        # A stopped task never reports its own end. A failed TaskStop ("no task found",
+        # "not running") says just as much that it is not running.
+        stopped = str(tin.get("task_id") or tin.get("shell_id") or "")
+        for sid, s in subs.items():
+            if s.get("status") != "running" or not stopped:
+                continue
+            if sid == stopped:
+                end_row(s, now)
+            elif stopped in (s.get("waiting_on") or []):
+                s["waiting_on"] = [i for i in s["waiting_on"] if i != stopped]
+                if not s["waiting_on"]:
+                    end_row(s, now)
     elif event == "SubagentStart" and agent == "claude" and str(data.get("agent_id") or "") in subs:
         # A finished subagent resumed (SendMessage to it, or its own background work reported):
         # Claude Code starts it again under the same agent_id, with no Agent call behind it.
         subs[str(data["agent_id"])].update(status="running", end=None, resumed=now)
         subs[str(data["agent_id"])].pop("waiting", None)
+        subs[str(data["agent_id"])].pop("waiting_on", None)
     elif event == "SubagentStart":
         sid = str(data.get("agent_id") or data.get("subagent_id") or data.get("id") or f"s{now}")
         kind = str(data.get("agent_type") or data.get("subagent_type") or "")
-        pick = next((p for p in pending if kind and p.get("type") == kind), None) or (pending[0] if pending else None)
+        meta = claude_meta(data.get("transcript_path"), sid) if agent == "claude" else None
+        if meta:  # it names the call that launched this agent
+            pick = next((p for p in pending if p.get("call") == meta["toolUseId"]), None)
+        else:
+            pick = next((p for p in pending if kind and p.get("type") == kind), None) or (pending[0] if pending else None)
         if pick:
             pending.remove(pick)
         early = subs.pop(pick.get("call"), None) if pick and pick.get("call") else None
-        if agent == "claude" and not pick:
+        if meta and not pick:
+            early = subs.pop(str(meta["toolUseId"]), None)
+        elif agent == "claude" and not pick:
             early = next((subs.pop(k) for k, s in list(subs.items())
                           if k.startswith("toolu_") and s.get("status") == "running" and s.get("type") == kind), None)
         # Claude Code also runs internal helpers (recaps, summaries) as subagents with no
@@ -391,20 +487,19 @@ def update(state, agent, event, data):
         else:
             # A resume of a subagent whose row was already pruned: an Agent-launched one has a
             # meta file (internal helpers have none).
-            meta = claude_meta(data.get("transcript_path"), sid)
             if meta:
                 subs[sid] = {"name": str(meta.get("description") or kind or "subagent"), "type": kind,
                              "status": "running", "start": now, "end": None, "resumed": now}
     elif event == "SubagentStop":
         sid = str(data.get("agent_id") or data.get("subagent_id") or data.get("id") or "")
         kind = str(data.get("agent_type") or data.get("subagent_type") or "")
-        if sid in subs and agent == "claude" and waits_on_own_work(sid, data):
+        own = waits_on_own_work(sid, data) if sid in subs and agent == "claude" else []
+        if own:
             # Turn ended with its own background work still running: it resumes when that
             # reports, so it is not done.
-            subs[sid].update(status="running", end=None, waiting=now)
+            subs[sid].update(status="running", end=None, waiting=now, waiting_on=own)
         elif sid in subs:
-            subs[sid].update(status="done", end=now)
-            subs[sid].pop("waiting", None)
+            end_row(subs[sid], now)
         # An end with no recorded start is an internal helper (see SubagentStart): skip it.
     elif agent == "codex" and event == "PostToolUse" and tool.endswith("spawn_agent") and isinstance(tin, dict):
         # Codex reports spawn_agent before SubagentStart: keep its task name for that start.
@@ -463,6 +558,8 @@ def update(state, agent, event, data):
 
     if agent == "claude" and session and session == state.get("session"):
         reconcile_claude(subs, data.get("transcript_path"), now)
+        if event in ("Stop", "SubagentStop"):
+            sweep_claude(subs, event, data, now)
 
     pending[:] = [p for p in pending if now - p.get("t", 0) < 120]
     for sid in [k for k, s in subs.items()

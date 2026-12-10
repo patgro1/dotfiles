@@ -71,14 +71,15 @@ the local patch below), `install_scripts/install_claude_hooks.sh`.
 ```bash
 cd ~/dotfiles   # wherever this repo lives
 sha256sum config/claude/hooks/tree-hook.py
-# must be a7882a617996c829cb8e16caa367873c75932ecbb1999937689136b3f7fb3eb6 (pinned 1f75a0d + local patch, below)
+# must be 86bf9acf40df678bd50b6f01d7d1bc9754d37e3a01ead6254311d28628fd02b6 (pinned 1f75a0d + local patch, below)
 bash install_scripts/install_claude_hooks.sh
 ```
 
 The script verifies that sha256 (aborts on mismatch), installs the file to `~/.claude/hooks/tree-hook.py` and the viewer to
-`~/.claude/hooks/claude-subagent-view.py` (both mode 755), backs up `~/.claude/settings.json` once to `settings.json.pre-tree-hook` (creates `{}` if missing), and merges six
-entries running `python3 "$HOME/.claude/hooks/tree-hook.py" claude` (timeout 5): `SessionStart`, and
-`PreToolUse`, `PostToolUse`, `PostToolUseFailure` (matcher `Agent|Task`), `SubagentStart`, `SubagentStop`. Idempotent;
+`~/.claude/hooks/claude-subagent-view.py` (both mode 755), backs up `~/.claude/settings.json` once to `settings.json.pre-tree-hook` (creates `{}` if missing), and merges ten
+entries running `python3 "$HOME/.claude/hooks/tree-hook.py" claude` (timeout 5): `SessionStart`,
+`PreToolUse`, `PostToolUse`, `PostToolUseFailure` (matcher `Agent|Task`), `PostToolUse`, `PostToolUseFailure`
+(matcher `TaskStop`), `SubagentStart`, `SubagentStop`, `Stop` and `StopFailure`. Idempotent;
 reruns normalise existing entries. Restart Claude sessions afterwards. A remote machine's operator runs the same two
 steps there after pulling dotfiles (and again after any viewer change): the viewer must exist on every machine that
 runs Claude subagents.
@@ -115,6 +116,26 @@ The patch:
   running row whose meta says `finished` (written after the row started) ends. Missed or dropped events heal on the
   next event in that session.
 
+### Rows that stayed "running" after the subagent was gone
+
+Found 2026-12-10 from the state files and transcripts of a machine running many agents. Each of these ends a
+subagent without a `SubagentStop`:
+
+| Cause | What now ends the row |
+|-------|-----------------------|
+| `TaskStop` (meta never says `finished`) | `PostToolUse`/`PostToolUseFailure` for `TaskStop` |
+| Login or usage-limit error, then the session is forked or resumed; the new session has no files for them | `SessionStart` with source `fork` or `resume` |
+| Same error, session kept | the meta says `finished`, read at the next `Stop`/`StopFailure` |
+| Agent call rejected by the user (only `PreToolUse` fires) | the next `Stop` drops call-id rows |
+| Parallel launches start out of order: wrong name, and a call-id row nobody ends | `PostToolUse` ties call id to agent id |
+| "Waiting" on a background shell that is gone | a `Stop`/`SubagentStop` whose `background_tasks` no longer has it |
+
+As a catch-all, a `Stop` also ends any row that is not in `background_tasks` and whose transcript has been quiet for
+2 minutes. A waiting row only counts tasks the transcript shows the subagent starting, not any id it mentions.
+
+These need the main agent to fire an event: a ghost in an idle session stays until its next turn ends. Hide it by
+hand with the row's x (below) if that is too long.
+
 Re-pin: copy upstream's `hooks/tree-hook.py` over `config/claude/hooks/tree-hook.py`, then
 `(cd config/claude/hooks && patch -p1 < ../../../install_scripts/patches/tree-hook-resumed-subagents.patch)`, update
 `EXPECTED_SHA`, and run the reproduction:
@@ -126,8 +147,8 @@ python3 install_scripts/tests/test_tree_hook.py   # fires the hook against a scr
 ## Caveats
 
 - Only subagents spawned after the hook is live and after the Claude session restarted are tracked.
-- Ghost "running" rows can persist up to 6 hours. Running rows have no hide button. Clear one by starting a new Claude
-  session in that terminal, or delete `~/.local/state/spaces-tree/<HC_TERMINAL_ID>.json`.
+- A ghost "running" row can persist until its agent's next turn ends, at most 6 hours. Hover it and click x to hide
+  it (see the dismiss patch below).
 - State files accumulate in `~/.local/state/spaces-tree`. Prune occasionally.
 - The layout is based on 0.1.18 code. It loses `main`'s Settings > Look options (pane_gaps etc.) but keeps the
   `settings.json` theme.
@@ -159,7 +180,7 @@ rm -r ~/.local/state/spaces-tree
 rm ~/.claude/hooks/tree-hook.py
 ```
 
-Then remove the six `tree-hook.py` entries from `~/.claude/settings.json`, or restore
+Then remove the `tree-hook.py` entries from `~/.claude/settings.json`, or restore
 `~/.claude/settings.json.pre-tree-hook` if nothing else changed since. `keys.json.pre-tree` and
 `settings.json.pre-tree` are the herdr-app backups.
 
