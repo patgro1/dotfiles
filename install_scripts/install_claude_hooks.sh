@@ -7,7 +7,7 @@
 # tree-hook.py: https://github.com/treemiddle/herdr-spaces-tree @ 1f75a0d plus patches/tree-hook-resumed-subagents.patch, sha256 below.
 set -euo pipefail
 
-EXPECTED_SHA=78c3a62374940a5f3f93b5d2a0921113bbfb30d8ec8a506a202f5ce21a30c509
+EXPECTED_SHA=a7882a617996c829cb8e16caa367873c75932ecbb1999937689136b3f7fb3eb6
 CONFIG_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")/config
 SRC=$CONFIG_DIR/claude/hooks/tree-hook.py
 VIEWER=$CONFIG_DIR/claude/hooks/claude-subagent-view.py

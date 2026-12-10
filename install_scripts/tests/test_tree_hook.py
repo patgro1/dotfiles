@@ -118,6 +118,50 @@ def test_stop_before_finished_meta_stays_done():
     assert env.subs()["a351"]["status"] == "done", env.subs()["a351"]
 
 
+def test_resume_after_prune_shows_running():
+    """Second live case: a subagent ended its turn while its own background work ran, its done row
+    was pruned 15 min later, then it resumed on its own. Claude Code fires SubagentStart for an id
+    the state no longer has, with no Agent call behind it, and the meta still says finished."""
+    env = Env()
+    env.fire("SessionStart", source="startup")
+    env.meta("a52b", "Bench stats", "toolu_v", finished=True, age=1800)
+    env.fire("SubagentStart", agent_id="a52b", agent_type="general-purpose")
+    s = env.subs().get("a52b")
+    assert s and s["status"] == "running" and s["name"] == "Bench stats", f"resume after prune: {s}"
+
+
+def test_waiting_on_own_background_work_stays_running():
+    """SubagentStop while the agent's own background shell still runs (probed on 2.1.341): it will
+    resume when that work reports, so its row stays running. background_tasks is session-wide, so
+    only tasks named in the agent's own transcript count."""
+    env = Env()
+    env.fire("SessionStart", source="startup")
+    env.meta("aA", "bg probe A", "toolu_A", finished=False)
+    env.meta("aB", "plain probe B", "toolu_B", finished=False)
+    launch(env, "toolu_A", "aA", "bg probe A")
+    launch(env, "toolu_B", "aB", "plain probe B")
+    with open(os.path.join(env.subdir, "agent-aA.jsonl"), "a") as f:
+        f.write(json.dumps({"content": "Command running in background with ID: bwyd9mby1."}) + "\n")
+    tasks = [{"id": "b004vms9s", "type": "shell", "status": "running"},  # the parent's own shell
+             {"id": "aA", "type": "subagent", "status": "running"},
+             {"id": "aB", "type": "subagent", "status": "running"},
+             {"id": "bwyd9mby1", "type": "shell", "status": "running"}]  # A's shell
+    for aid in ("aA", "aB"):
+        env.fire("SubagentStop", agent_id=aid, agent_type="general-purpose", background_tasks=tasks,
+                 agent_transcript_path=os.path.join(env.subdir, f"agent-{aid}.jsonl"))
+    time.sleep(0.05)
+    env.meta("aA", "bg probe A", "toolu_A", finished=True)  # Claude Code writes this after the stop
+    env.meta("aB", "plain probe B", "toolu_B", finished=True)
+    launch(env, "toolu_C", "aC", "another")
+    subs = env.subs()
+    assert subs["aA"]["status"] == "running", f"A waits on its shell: {subs['aA']}"
+    assert subs["aB"]["status"] == "done", f"B finished: {subs['aB']}"
+    env.fire("SubagentStart", agent_id="aA", agent_type="general-purpose")
+    env.fire("SubagentStop", agent_id="aA", agent_type="general-purpose", background_tasks=tasks[:1],
+             agent_transcript_path=os.path.join(env.subdir, "agent-aA.jsonl"))
+    assert env.subs()["aA"]["status"] == "done", env.subs()["aA"]
+
+
 def test_lost_stop_self_heals():
     """A running row whose SubagentStop was missed ends once its meta says finished."""
     env = Env()
