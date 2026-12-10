@@ -189,6 +189,32 @@ rather than upstream's `main-tree`. Done 2026-12-09 on herdr-app 0.1.21.
 - Keys: `ctrl-shift-j` opens `tree-jump`. It is set in the tracked `keys.json` and was unbound in herdr-setup's keys.
 - Back to Mike's layout: `herdr-app do layout.switch '{"name":"my-main"}'`, or `ctrl-shift-l`.
 
+## Local patch: Agents panel names agents by their session title
+
+The Agents panel in `my-main`/`my-main-tree` is the `agents-drag-n-drop` mod, from
+[mikedepo/herdr-agents-drag-n-drop](https://github.com/mikedepo/herdr-agents-drag-n-drop) @ `9d14eb5` (herdr-setup's
+installer downloads it; Herdr itself doesn't ship or overwrite it, but re-installing it does). Upstream, each row shows
+the raw tab name (`a.tab_name || label`), so restored tabs called `main` and unnamed tabs, which go by their number `1`,
+all read "main" or "1". Its `title()` also only used the agent's live title when the tab was called after the program.
+
+`install_scripts/patches/agents-panel-session-titles.patch` makes a row (and its task card) use `title()`, and makes
+`title()` count a tab name as automatic when it isn't `named`, is the program's name, is a bare number, or is `main`.
+An automatic name gives way to the terminal title Claude sets ("Lattice remote readiness"). A tab someone really
+renamed still wins, and the tab name stays the fallback when the title is a path, the program name or empty. Grouping,
+priority sections, status and clicks are unchanged; "Grouped by prefix" now reads the prefix from that same label.
+
+Apply it after (re-)installing the mod:
+
+```bash
+H=~/.config/herdr-app; D=~/dotfiles
+(cd $H && patch -p1 --dry-run < $D/install_scripts/patches/agents-panel-session-titles.patch \
+       && patch -p1 < $D/install_scripts/patches/agents-panel-session-titles.patch)
+(cd $H && herdr-app check mods/agents-drag-n-drop)
+```
+
+Undo with `patch -p1 -R` and the same file. Herdr's shipped `agents` mod (not used by these layouts) has the same
+`title()` without the `main`/number rule; it isn't patched, since Herdr restores its own mods at every start.
+
 ## Local patch: click a subagent to view its transcript
 
 Claude Code runs subagents inside its own process, so they have no terminal. With this patch, clicking a Claude

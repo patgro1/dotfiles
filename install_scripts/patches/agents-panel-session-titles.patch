@@ -1,0 +1,37 @@
+--- a/mods/agents-drag-n-drop/agents.js
++++ b/mods/agents-drag-n-drop/agents.js
+@@ -61,8 +61,12 @@
+     !/^[~/]|^[A-Za-z]:\\/.test(live) &&
+     !live.includes("@") &&
+     live.toLowerCase() !== l?.program?.key;
+-  return tab.name === prog && telling ? live : tab.name;
++  return automatic(tab, prog) && telling ? live : tab.name;
+ }
++
++// A tab name nobody chose: none given (it goes by its number), the program's own,
++// a bare number, or "main" (what a restored or layout-made first tab ends up called).
++const automatic = (tab, prog) => !tab.named || tab.name === prog || /^\d+$/.test(tab.name) || tab.name === "main";
+ const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+ // A sub-agent without a pane isn't in agents(): its raw word, error counting as
+ // blocked. It's never done: it reports to its parent, and the parent's done is the news.
+@@ -732,7 +736,7 @@
+       )
+       .child(this.status(t, a, view.byPriority && !a.pinned))
+       .when(steps.length > 0, (el) =>
+-        el.child(this.cards.card(a.address, steps, a.tab_name || view.label(a), a.space_name, a.status, t)),
++        el.child(this.cards.card(a.address, steps, view.label(a) || a.tab_name, a.space_name, a.status, t)),
+       );
+   }
+ 
+@@ -752,8 +756,9 @@
+   // The tab's title, then quietly its space.
+   agentName(a, view, t) {
+     const label = view.label(a);
+-    // A row is its tab's title, as Herdr's tab bar shows it; the icon says which agent.
+-    const name = a.tab_name || label;
++    // A row is its tab's title: a name someone gave the tab, else the agent's session title.
++    // The icon says which agent.
++    const name = label || a.tab_name;
+     const idle = a.status === "idle" && !a.focused;
+     return h_flex()
+       .flex_1()
