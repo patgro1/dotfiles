@@ -56,8 +56,8 @@ hl.monitor({ output = "desc:Acer Technologies MGB270U P2 16210309F4B00", mode = 
 -- Same desk position, different Acer unit seen 2026-12-01.
 hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1625008B04B00", mode = "preferred", position = "2880x0", scale = 1 })
 -- RIGHTMOST screen, PORTRAIT (rotated on the desk 2026-12-10).
--- transform 1 = 90 degrees, same as the home Samsung.
-hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1621030A04B00", mode = "preferred", position = "5440x0", scale = 1, transform = 1 })
+-- transform 3 = 270 degrees (the home Samsung uses 1; this one is turned the other way).
+hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1621030A04B00", mode = "preferred", position = "5440x0", scale = 1, transform = 3 })
 
 if IS_LAPTOP then
     -- Laptop's own panel: far LEFT when docked, the only screen when not.
