@@ -49,10 +49,12 @@ local IS_LAPTOP = has_internal_panel()
 -- Layout (logical px):
 --   laptop     x =    0 .. 2880   y =    0 .. 1800
 --   Acer mid   x = 2880 .. 5440   y =    0 .. 1440
---   Acer right x = 5440 .. 6880   y = -608 .. 1952   (PORTRAIT, 1440 x 2560)
--- On the desk the middle Acer's bottom edge sits ~20% of the portrait height
--- (0.2 * 2560 = 512) above the portrait's bottom, so mid y = 1440 lines up with
--- portrait y = 2560 - 512 = 2048 -> portrait top = 1440 - 2048 = -608.
+--   Acer right x = 5440 .. 6880   y = -760 .. 1800   (PORTRAIT, 1440 x 2560)
+-- Started from an estimate: the middle Acer's bottom edge sits ~20% of the
+-- portrait height (0.2 * 2560 = 512) above the portrait's bottom, giving
+-- portrait top = 1440 - (2560 - 512) = -608. Tuned by feel to -760 so the
+-- cursor crosses from the middle Acer at the same physical height (the cursor
+-- lands at y - portraitY from the portrait's top; -608 landed too high).
 -- eDP-1 and the middle Acer stay at y = 0 (eDP's rule is shared with home).
 
 -- MIDDLE screen (immediately right of the laptop)
@@ -61,7 +63,7 @@ hl.monitor({ output = "desc:Acer Technologies MGB270U P2 16210309F4B00", mode = 
 hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1625008B04B00", mode = "preferred", position = "2880x0", scale = 1 })
 -- RIGHTMOST screen, PORTRAIT (rotated on the desk 2026-12-10).
 -- transform 3 = 270 degrees (the home Samsung uses 1; this one is turned the other way).
-hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1621030A04B00", mode = "preferred", position = "5440x-608", scale = 1, transform = 3 })
+hl.monitor({ output = "desc:Acer Technologies MGB270U P2 1621030A04B00", mode = "preferred", position = "5440x-760", scale = 1, transform = 3 })
 
 if IS_LAPTOP then
     -- Laptop's own panel: far LEFT when docked, the only screen when not.
